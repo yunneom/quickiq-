@@ -47,3 +47,35 @@ export function challengeHook(dayIndex: number): ChallengeHook {
 export function challengeHeadlinesForTest(): readonly string[] {
   return HEADLINES;
 }
+
+/**
+ * The 2-second hook that opens every reel, over the bait question.
+ * Always a QUESTION to the viewer ("Top 10% brain?"), never a claim about
+ * other people ("only 10% can solve this") — it dares without inventing
+ * a statistic.
+ */
+export interface IntroHook {
+  headline: string;
+  sub: string;
+}
+
+const INTRO_HEADLINES = [
+  'TOP 10%\nBRAIN?',
+  'THINK YOU\'RE\nTOP 10%?',
+  'GENIUS OR\nAVERAGE?',
+  'SMARTER THAN\nMOST?',
+  'QUICK TEST:\nARE YOU SHARP?',
+] as const;
+
+export function introHook(dayIndex: number): IntroHook {
+  const n = INTRO_HEADLINES.length;
+  return {
+    headline: INTRO_HEADLINES[((dayIndex % n) + n) % n],
+    sub: `PROVE IT IN ${TIMER_SECONDS} SECONDS`,
+  };
+}
+
+/** Exposed for tests. */
+export function introHeadlinesForTest(): readonly string[] {
+  return INTRO_HEADLINES;
+}

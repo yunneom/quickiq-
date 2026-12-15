@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  EASY_EPOCH,
   ONE_A_DAY_EPOCH,
   VARIETY_EPOCH,
   eligibleQuestions,
@@ -29,7 +30,7 @@ const kindOf = (key: string) =>
 describe('variety cadence', () => {
   it('runs shape · question · shape · text · shape · riddle from the epoch', () => {
     const expected = ['shape', 'question', 'shape', 'text', 'shape', 'riddle'];
-    for (let n = 0; n < 60; n++) {
+    for (let n = 0; n < EASY_EPOCH - V; n++) {
       const plans = plansForDay(V + n);
       assert.equal(plans.length, 1);
       assert.equal(kindOf(plans[0].key), expected[n % 6], `day +${n}: ${plans[0].key}`);
@@ -43,26 +44,26 @@ describe('variety cadence', () => {
     assert.notEqual(kindOf(before.key), 'riddle');
   });
 
-  it('serves every shape (old and new) before repeating one', () => {
-    const total = SHAPE_POSTS.length + EXTRA_SHAPE_POSTS.length;
+  it('never repeats a shape inside the variety window, new puzzles first', () => {
     const keys: string[] = [];
-    for (let d = V; keys.length < total; d++) {
+    for (let d = V; d < EASY_EPOCH; d++) {
       const key = plansForDay(d)[0].key;
       if (kindOf(key) === 'shape') keys.push(key);
     }
-    assert.equal(new Set(keys).size, total);
+    assert.ok(keys.length <= SHAPE_POSTS.length + EXTRA_SHAPE_POSTS.length);
+    assert.equal(new Set(keys).size, keys.length);
     // The new puzzles lead: the first shape day is one of them.
     assert.ok(EXTRA_SHAPE_POSTS.some((p) => keys[0] === `bait-shape-${p.id}`), keys[0]);
   });
 
-  it('serves every riddle before repeating one', () => {
-    const n = riddlePostsForTest().length;
+  it('never repeats a riddle inside the variety window', () => {
     const keys: string[] = [];
-    for (let d = V; keys.length < n; d++) {
+    for (let d = V; d < EASY_EPOCH; d++) {
       const key = plansForDay(d)[0].key;
       if (kindOf(key) === 'riddle') keys.push(key);
     }
-    assert.equal(new Set(keys).size, n);
+    assert.ok(keys.length > 0 && keys.length <= riddlePostsForTest().length);
+    assert.equal(new Set(keys).size, keys.length);
   });
 
   it('continues the question pool across the switch without a repeat', () => {
@@ -73,11 +74,11 @@ describe('variety cadence', () => {
       const key = plansForDay(d)[0].key;
       if (kindOf(key) === 'question') keys.unshift(key);
     }
-    for (let d = V; keys.length < pool; d++) {
+    for (let d = V; d < EASY_EPOCH && keys.length < pool; d++) {
       const key = plansForDay(d)[0].key;
       if (kindOf(key) === 'question') keys.push(key);
     }
-    assert.equal(new Set(keys).size, pool, keys.join(','));
+    assert.equal(new Set(keys).size, keys.length, keys.join(','));
   });
 });
 
@@ -110,5 +111,52 @@ describe('new puzzle integrity', () => {
       assert.ok(!ids.has(p.id), p.id);
       assert.ok(p.options.some((o) => o.id === p.answer), p.id);
     }
+  });
+});
+
+describe('easy cadence', () => {
+  it('runs shape · question · riddle · shape · text · riddle from EASY_EPOCH', async () => {
+    const { EASY_EPOCH } = await import('../../lib/social/ig-content');
+    const expected = ['shape', 'question', 'riddle', 'shape', 'text', 'riddle'];
+    for (let n = 0; n < 36; n++) {
+      assert.equal(kindOf(plansForDay(EASY_EPOCH + n)[0].key), expected[n % 6], `day +${n}`);
+    }
+  });
+
+  it('serves only easy real questions and every easy shape before repeating', async () => {
+    const { EASY_EPOCH, easyShapeCountForTest } = await import('../../lib/social/ig-content');
+    const easyIds = new Set(
+      eligibleQuestions()
+        .filter((q) => q.difficulty <= 3)
+        .map((q) => `q-${q.id}`),
+    );
+    const shapes: string[] = [];
+    for (let d = EASY_EPOCH; d < EASY_EPOCH + 120; d++) {
+      const key = plansForDay(d)[0].key;
+      if (kindOf(key) === 'question') assert.ok(easyIds.has(key), key);
+      if (kindOf(key) === 'shape' && shapes.length < easyShapeCountForTest()) shapes.push(key);
+    }
+    assert.equal(new Set(shapes).size, easyShapeCountForTest());
+  });
+
+  it('keeps the variety cadence for days before EASY_EPOCH', async () => {
+    const { EASY_EPOCH } = await import('../../lib/social/ig-content');
+    // Day before the switch is still in the variety 6-day pattern.
+    const pattern = ['shape', 'question', 'shape', 'text', 'shape', 'riddle'];
+    const d = EASY_EPOCH - 1;
+    assert.equal(kindOf(plansForDay(d)[0].key), pattern[(d - V) % 6]);
+  });
+});
+
+describe('intro hook copy', () => {
+  it('asks rather than claims, and fits the frame', async () => {
+    const { introHeadlinesForTest, introHook } = await import('../../lib/social/challenge-hook');
+    for (const h of introHeadlinesForTest()) {
+      assert.ok(h.includes('?'), `${h} should be a question, not a claim`);
+      for (const line of h.split('\n')) {
+        assert.ok(/^[\x20-\x7E]+$/.test(line) && line.length <= 14, line);
+      }
+    }
+    assert.match(introHook(1).sub, /^PROVE IT IN \d+ SECONDS$/);
   });
 });
