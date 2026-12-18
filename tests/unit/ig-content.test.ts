@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  EASY_EPOCH,
   planForSlot,
   plansForDay,
   eligibleQuestions,
@@ -209,15 +210,17 @@ describe('current cadence (from the epoch): one a day, 3 shape days then 1 regul
     assert.equal(new Set(keys).size, baitPoolSize());
   });
 
-  it('walks the real-question pool without repeating until exhausted', () => {
+  it('walks the real-question pool without repeating (up to the easy cadence)', () => {
+    // From EASY_EPOCH questions come from a separate easy-only walk, so
+    // the full-pool walk is checked over the cadences that use it.
     const pool = eligibleQuestions().length;
     const keys: string[] = [];
-    for (let d = E; keys.length < pool; d++) {
+    for (let d = E; d < EASY_EPOCH && keys.length < pool; d++) {
       const plan = plansForDay(d)[0];
       if (plan.key.startsWith('q-')) keys.push(plan.key);
-      assert.ok(d - E < pool * 12, 'questions stopped appearing');
     }
-    assert.equal(new Set(keys).size, pool);
+    assert.ok(keys.length >= 10, `only ${keys.length} questions before the easy cadence`);
+    assert.equal(new Set(keys).size, keys.length);
   });
 
   it('slotsForDay agrees with plansForDay on both sides of the switch', () => {

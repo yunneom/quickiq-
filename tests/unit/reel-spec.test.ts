@@ -4,6 +4,7 @@ import {
   REEL,
   REEL_FRAMES,
   TIMER_SECONDS,
+  TIMER_START_SECONDS,
   REEL_FRAME_COUNT,
   REEL_DURATION_SECONDS,
   reelFrameSchedule,
@@ -23,10 +24,10 @@ describe('reel spec', () => {
     assert.ok(REEL_DURATION_SECONDS >= 3);
   });
 
-  it('gives at least 20s of solving time, timer bar matching it', () => {
+  it('gives at least 15s of solving time, timer bar matching it', () => {
     const question =
       REEL_FRAMES.find((f) => f.key === 'question')?.seconds ?? 0;
-    assert.ok(question >= 20, `only ${question}s of solving time`);
+    assert.ok(question >= 15, `only ${question}s of solving time`);
     assert.equal(question, TIMER_SECONDS);
   });
 
@@ -41,7 +42,12 @@ describe('reel spec', () => {
       (sum, f) => sum + f.seconds,
       0,
     );
-    assert.equal(beforeAd, TIMER_SECONDS);
+    assert.equal(beforeAd, TIMER_START_SECONDS + TIMER_SECONDS);
+  });
+
+  it('opens on a short hook before the clock starts', () => {
+    assert.equal(REEL_FRAMES[0].key, 'hook');
+    assert.ok(TIMER_START_SECONDS > 0 && TIMER_START_SECONDS <= 3);
   });
 
   it('schedule covers every frame exactly once, in order', () => {

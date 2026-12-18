@@ -1,7 +1,7 @@
 import { ImageResponse } from 'next/og';
 import { REEL, reelFrameKey, REEL_FRAME_COUNT } from '@/lib/social/reel-spec';
 import { renderScene } from '@/lib/social/quiz-scene';
-import { challengeHook } from '@/lib/social/challenge-hook';
+import { challengeHook, introHook } from '@/lib/social/challenge-hook';
 import { BG_ACCENT, type BgScene } from '@/lib/social/reel-bg';
 
 export const runtime = 'edge';
@@ -15,7 +15,8 @@ export const runtime = 'edge';
  *   top bar (category + wordmark) → quiz popup panel → CTA strip
  *
  * `?d=<dayIndex>&s=<slot>` picks the post; `?f=<frame>` picks the moment:
- *   f=0 question · f=1 mid-roll ad break · f=2 outro CTA
+ *   f=0 hook (2s dare over the bait question) · f=1 question ·
+ *   f=2 mid-roll ad break · f=3 outro CTA
  *
  * Must stay PUBLIC like /api/ig/card (fetched by the builder over HTTP).
  */
@@ -128,6 +129,139 @@ export async function GET(req: Request) {
       </span>
     </div>
   );
+
+  if (role === 'hook') {
+    // 2s scroll-stopper before the clock: a dare + the bait question
+    // itself (prompt and picture, no options yet — those land with the
+    // timer on the next frame).
+    const intro = introHook(day);
+    const teaser =
+      card.scene && card.scene.kind !== 'road'
+        ? renderScene(card.scene, { width: REEL.width - 144 - 160 })
+        : null;
+    const teaserSize = card.prompt.length > 110 ? 40 : card.prompt.length > 60 ? 48 : 58;
+    // ~12 wide caps fit at 132px across the 936px content width.
+    const longest = Math.max(...intro.headline.split('\n').map((l) => l.length));
+    const introSize = longest <= 9 ? 140 : longest <= 12 ? 118 : 100;
+    // Without a picture, the options ARE the puzzle (spelling, riddles):
+    // show them, letters only as tags, so the hook isn't a bare question.
+    const showOptions =
+      !teaser && !card.options.every((o) => /^shape\s+[a-z]$/i.test(o.text.trim()));
+    return new ImageResponse(
+      (
+        <div
+          style={{
+            width: REEL.width,
+            height: REEL.height,
+            display: 'flex',
+            flexDirection: 'column',
+            padding: 72,
+            fontFamily: 'sans-serif',
+            background: 'rgba(3,5,9,0.72)',
+          }}
+        >
+          {topBar}
+          <div
+            style={{
+              flex: 1,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              paddingBottom: 120,
+            }}
+          >
+            {intro.headline.split('\n').map((line, i) => (
+              <span
+                key={line}
+                style={{
+                  color: i === 1 ? accent : '#FFFFFF',
+                  fontSize: introSize,
+                  fontWeight: 900,
+                  lineHeight: 1.02,
+                  letterSpacing: -2,
+                  textAlign: 'center',
+                  textShadow: '0 6px 24px rgba(0,0,0,0.9)',
+                }}
+              >
+                {line}
+              </span>
+            ))}
+            <span
+              style={{
+                marginTop: 28,
+                color: ink,
+                background: accent,
+                fontSize: 38,
+                fontWeight: 800,
+                letterSpacing: 3,
+                borderRadius: 999,
+                padding: '14px 36px',
+              }}
+            >
+              {intro.sub}
+            </span>
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                marginTop: 56,
+                background: 'rgba(5,8,13,0.9)',
+                border: `2px solid ${accent}59`,
+                borderRadius: 30,
+                padding: '36px 44px',
+                maxWidth: REEL.width - 144,
+              }}
+            >
+              <span
+                style={{
+                  color: '#FFFFFF',
+                  fontSize: teaserSize,
+                  fontWeight: 800,
+                  lineHeight: 1.2,
+                  textAlign: 'center',
+                }}
+              >
+                {card.prompt}
+              </span>
+              {teaser ? (
+                <div style={{ display: 'flex', marginTop: 28 }}>{teaser}</div>
+              ) : null}
+              {showOptions ? (
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    justifyContent: 'center',
+                    gap: 14,
+                    marginTop: 26,
+                  }}
+                >
+                  {card.options.map((o) => (
+                    <span
+                      key={o.id}
+                      style={{
+                        color: '#FFFFFF',
+                        background: 'rgba(255,255,255,0.10)',
+                        borderRadius: 14,
+                        padding: '12px 22px',
+                        fontSize: 34,
+                        fontWeight: 600,
+                      }}
+                    >
+                      {`${o.id}. ${o.text}`}
+                    </span>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      ),
+      { width: REEL.width, height: REEL.height },
+    );
+  }
 
   if (role === 'outro') {
     return new ImageResponse(

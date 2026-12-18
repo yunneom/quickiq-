@@ -5,6 +5,7 @@ import {
   REEL_FRAME_COUNT,
   REEL_DURATION_SECONDS,
   TIMER_SECONDS,
+  TIMER_START_SECONDS,
   reelFrameSchedule,
 } from './reel-spec';
 import { bgFrameSvg, BG_ACCENT, type BgScene } from './reel-bg';
@@ -84,10 +85,13 @@ export type ReelResult =
 
 /**
  * The visible time-limit bar: a slim strip under the top pills that
- * drains over TIMER_SECONDS, then disappears for the outro. Drawn per
+ * drains over TIMER_SECONDS from the end of the hook, then disappears. Drawn per
  * frame so it moves with the video (the overlay PNGs are stills).
  */
-function timerBarSvg(scene: keyof typeof BG_ACCENT, elapsedS: number): string | null {
+function timerBarSvg(scene: keyof typeof BG_ACCENT, reelSecond: number): string | null {
+  // The clock starts on the question frame, not during the hook.
+  const elapsedS = reelSecond - TIMER_START_SECONDS;
+  if (elapsedS < 0) return null;
   const remaining = 1 - elapsedS / TIMER_SECONDS;
   if (remaining <= 0) return null;
   const trackW = REEL.width - 144;

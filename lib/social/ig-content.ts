@@ -1778,6 +1778,7 @@ const QUESTION_ORDINAL_BASE = legacyQuestionOrdinalAt(ONE_A_DAY_EPOCH);
  */
 export function planForSlot(dayIndex: number, slot = 0): IgPostPlan | null {
   if (dayIndex < ONE_A_DAY_EPOCH) return legacyPlanForSlot(dayIndex, slot);
+  if (dayIndex >= EASY_EPOCH) return easyPlanForDay(dayIndex);
   if (dayIndex >= VARIETY_EPOCH) return varietyPlanForDay(dayIndex);
 
   const n = dayIndex - ONE_A_DAY_EPOCH;
@@ -1875,6 +1876,93 @@ function varietyPlanForDay(dayIndex: number): IgPostPlan | null {
   if (RIDDLE_POSTS.length === 0) return null;
   const stride = coprimeStride(RIDDLE_POSTS.length);
   return baitPlan(RIDDLE_POSTS[(block * stride) % RIDDLE_POSTS.length]);
+}
+
+/**
+ * EASY cadence (from EASY_EPOCH, 2026-12-17) — the same one-a-day reel,
+ * tuned for "I got it!" instead of "too hard, scroll": a reel people can
+ * solve inside the 15s timer gets finished, commented on and shared,
+ * which is what the ranking rewards. 6-day cycle:
+ *   shape · real question · riddle · shape · text bait · riddle
+ * drawing only from the easy end of each pool — shapes a viewer can
+ * count or rotate at a glance, real questions of difficulty ≤ 3, and
+ * riddles (lateral, not computational). Earlier days keep their own
+ * arithmetic, as with every epoch before.
+ */
+export const EASY_EPOCH = 20804;
+const EASY_CYCLE: ReadonlyArray<'shape' | 'question' | 'text' | 'riddle'> = [
+  'shape',
+  'question',
+  'riddle',
+  'shape',
+  'text',
+  'riddle',
+];
+/** Shape ids small enough to solve in seconds — no 5×5 grids or 6-line tangles. */
+const EASY_SHAPE_IDS = new Set([
+  'squares-3',
+  'triangles-3',
+  'rotate-flag-90',
+  'rotate-arrow-90',
+  'rotate-ell-90',
+  'mirror-flag-1',
+  'mirror-arrow-1',
+  'mirror-ell-1',
+  'mirror-flag-2',
+  'mirror-arrow-2',
+  'mirror-ell-2',
+  'lines-4',
+  'lines-5-grid',
+  'cubes-8',
+  'cubes-9',
+  'cubes-10',
+  'cubes-12',
+]);
+const EASY_SHAPES: ShapePost[] = [...SHAPE_POSTS, ...EXTRA_SHAPE_POSTS].filter((p) =>
+  EASY_SHAPE_IDS.has(p.id),
+);
+const EASY_MAX_DIFFICULTY = 3;
+
+function easyPlanForDay(dayIndex: number): IgPostPlan | null {
+  const n = dayIndex - EASY_EPOCH;
+  const len = EASY_CYCLE.length;
+  const block = Math.floor(n / len);
+  const r = n % len;
+  const kind = EASY_CYCLE[r];
+  const nth = (k: string) => EASY_CYCLE.filter((c) => c === k).length;
+  const within = (k: string) => EASY_CYCLE.slice(0, r).filter((c) => c === k).length;
+
+  if (kind === 'shape') {
+    if (EASY_SHAPES.length === 0) return null;
+    const ordinal = block * nth('shape') + within('shape');
+    const stride = coprimeStride(EASY_SHAPES.length);
+    return shapePlan(EASY_SHAPES[(ordinal * stride) % EASY_SHAPES.length]);
+  }
+  if (kind === 'question') {
+    const pool = eligibleQuestions().filter((q) => q.difficulty <= EASY_MAX_DIFFICULTY);
+    if (pool.length === 0) return null;
+    return questionPlan(pool[block % pool.length], HOOKS[dayIndex % HOOKS.length]);
+  }
+  if (kind === 'text') {
+    if (BAIT_POSTS.length === 0) return null;
+    // Continue the text-bait walk from where the variety cadence stood.
+    let varietyTextDays = 0;
+    for (let d = 0; d < EASY_EPOCH - VARIETY_EPOCH; d++) {
+      if (VARIETY_CYCLE[d % VARIETY_CYCLE.length] === 'text') varietyTextDays += 1;
+    }
+    const ordinal = TEXT_ORDINAL_BASE + VARIETY_BASE.text + varietyTextDays + block;
+    const stride = coprimeStride(BAIT_POSTS.length);
+    return baitPlan(BAIT_POSTS[(ordinal * stride) % BAIT_POSTS.length]);
+  }
+  if (RIDDLE_POSTS.length === 0) return null;
+  const ordinal = block * nth('riddle') + within('riddle');
+  const stride = coprimeStride(RIDDLE_POSTS.length);
+  return baitPlan(RIDDLE_POSTS[(ordinal * stride) % RIDDLE_POSTS.length]);
+}
+
+/** Exposed for tests: the easy shape pool. */
+export function easyShapeCountForTest(): number {
+  return EASY_SHAPES.length;
 }
 
 /** Exposed for tests: the riddle pool. */
