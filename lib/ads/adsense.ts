@@ -1,11 +1,13 @@
 /**
- * Google AdSense integration — fully env-gated.
+ * Google AdSense integration.
  *
- * Nothing renders (no script, no slots, zero bytes) unless
- * `NEXT_PUBLIC_ADSENSE_CLIENT` is set to the publisher id
- * (ca-pub-XXXXXXXXXXXXXXXX). This lets the code ship before AdSense
- * approval; once approved, adding the env var in Vercel turns ads on
- * with no code change.
+ * The publisher id is public information (it appears in /ads.txt and in
+ * the page source of every monetised site), so the registered id is
+ * baked in as the default — the same pattern lib/legal/business.ts uses
+ * for the seller identity. `NEXT_PUBLIC_ADSENSE_CLIENT` still overrides
+ * it when set. Without a client id in production, /ads.txt served an
+ * empty body and no AdSense code loaded, which is exactly what the
+ * 2026-07 site review flagged ("ads.txt not found").
  *
  * Placement policy (매출 보호):
  *   - ads OK   → free test result pages, type description pages, /tests hub
@@ -13,9 +15,12 @@
  *     an ad click worth ~50원 must not cannibalize a 4,900원 conversion)
  */
 
+const DEFAULT_CLIENT = 'ca-pub-5516907473843150';
+
 export function adsenseClient(): string | undefined {
   const v = process.env.NEXT_PUBLIC_ADSENSE_CLIENT?.trim();
-  return v && v.startsWith('ca-pub-') ? v : undefined;
+  if (v) return v.startsWith('ca-pub-') ? v : undefined;
+  return DEFAULT_CLIENT;
 }
 
 export function isAdsenseEnabled(): boolean {

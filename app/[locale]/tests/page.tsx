@@ -5,6 +5,7 @@ import { unstable_setRequestLocale } from 'next-intl/server';
 import { locales, type Locale } from '@/i18n';
 import { TEST_CATALOG } from '@/lib/tests/catalog';
 import { ResultAd } from '@/components/ads/result-ad';
+import { getSiteUrl } from '@/lib/site-url';
 
 const COPY = {
   ko: {
@@ -91,7 +92,7 @@ export default function AllTestsPage({
       '@type': 'ListItem',
       position: i + 1,
       name: t.title[loc],
-      url: `${process.env.NEXT_PUBLIC_APP_URL ?? ''}/${locale}/${t.slug}`,
+      url: `${getSiteUrl()}/${locale}/${t.slug}`,
     })),
   };
 
