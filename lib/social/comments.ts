@@ -15,31 +15,32 @@ import { postOrdinal } from './schedule';
  * enough to fit any bait/shape/question post.
  */
 
-/** First comment: a direct call to action. */
+/**
+ * First comment: an open question or a plain pointer to the test. No
+ * "comment A or B", "tag someone" or "send this" — Instagram names
+ * engagement bait as something it may show less.
+ */
 const CTA_COMMENTS = [
-  'Comment your answer before you scroll — no cheating 👇',
-  "Drop your answer below, curious who gets this one 👀",
-  'Bet you can’t solve this in under 10 seconds ⏱️',
-  'Tag someone who thinks they’re smart 😏',
-  'Save this one and test your friends later',
-  'Full 30-question IQ test is free — link in bio if this hooked you',
-  'Comment A, B, C or D — let’s see the split',
-  'No skipping — comment your answer first, then scroll for more',
-  'Answer drops in the comments in 24h ⏳ — or find out now, link in bio',
-  'Send this to someone and see who solves it first ⏱️',
-  'Only sharp minds get this one. Prove it in the comments 👇',
+  'What gave it away for you?',
+  'How long did this one take you? ⏱️',
+  'Full 30-question IQ test is free, link in bio if this hooked you',
+  'First guess or second guess?',
+  'Want a harder one? The full test is free, link in bio',
 ];
 
-/** Second comment: reaction/social-proof flavor, still visibly us. */
+/** Second comment: a light reaction, never a made-up result. */
 const REACTION_COMMENTS = [
-  'Not gonna lie, this one got us too 😅',
-  'The comments are about to be all over the place for this one',
+  'Some of these look easy and are absolutely not',
   'This is one of our favorites so far',
   'If you got this instantly… okay, show-off 🏆',
-  'Half our team missed this one first try',
-  'This is exactly the kind of question that separates the top 10%',
-  'Screenshot this and see who in your group chat gets it',
-  'Some of these look easy and are absolutely not',
+  'Look twice before you decide 👀',
+];
+
+/** Pop reels show the answer themselves, so one useful line is enough. */
+const POP_COMMENTS = [
+  'Too easy? The full 30-question test gets harder. Free, link in bio',
+  'What should we hide tomorrow? 👀',
+  'Under 3 seconds counts as a win in our book ⏱️',
 ];
 
 /**
@@ -47,8 +48,9 @@ const REACTION_COMMENTS = [
  * the same two comments, so a retried publish never double-posts a
  * DIFFERENT pair (idempotency matches the rest of the pipeline).
  */
-export function pickComments(dayIndex: number, slot: number): [string, string] {
+export function pickComments(dayIndex: number, slot: number, pop = false): string[] {
   const ordinal = postOrdinal(dayIndex, slot);
+  if (pop) return [POP_COMMENTS[ordinal % POP_COMMENTS.length]];
   const cta = CTA_COMMENTS[ordinal % CTA_COMMENTS.length];
   // Offset so the two lines don't cycle in lockstep against each other.
   const reaction = REACTION_COMMENTS[(ordinal + 3) % REACTION_COMMENTS.length];

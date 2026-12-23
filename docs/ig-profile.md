@@ -14,8 +14,8 @@ Name 필드는 IG 검색 인덱스에 포함되므로 "IQ Test" 키워드를 반
 ## 소개 (Bio — 150자 제한)
 
 ```
-🧠 Daily brain teasers that 99% fail
-🎯 Can you score above 130?
+👀 One is different. Can you find it?
+🧠 A new visual puzzle every day
 ⏱️ Free 30-question test · no sign-up · 7 min
 👇 Take the test
 ```
@@ -216,7 +216,29 @@ Invoke-RestMethod -Method Post -Headers $h -Body $body "https://iq.dailyenterkr.
 - 가끔 모델이 사람을 앞모습으로 그리거나 벽에 글씨를 넣습니다. 그런 벽은
   삭제하고 다시 생성하면 됩니다.
 
-## 콘텐츠 로테이션 (2026-11-16부터)
+## 팝 릴스 (2026-12-25부터 — 현재 형식)
+
+하루 1개, 12초: 문제 9초(카운트다운) → 정답 표시 3초 → 처음으로 이어짐.
+- 0초부터 퍼즐이 화면을 채웁니다. 광고·아웃트로 화면은 없앴고, 테스트 안내는
+  정답 화면의 한 줄과 캡션에만 있습니다.
+- 문제는 네 가지: 다른 그림 찾기, 숫자 찾기, 다른 색 찾기, 글자 찾기. 날짜로
+  자동 생성되어 바닥나지 않고, 다른 칸은 반드시 하나뿐입니다(테스트로 보장).
+- 표지(`cover_url`)를 따로 올립니다. 표지와 캡션에는 정답이 없습니다.
+- 효과음은 코드가 만들어 저장소나 저작권과 무관합니다. 음악이 등록돼 있으면
+  작게 깔립니다.
+- 코드: `lib/social/pop/` (문제 `puzzles.ts`, 그림 `render.ts`, 인코딩 `build.ts`)
+
+### 성과 확인
+
+`/admin/media` → 📊 릴스 성과. 새 형식은 **최소 14개**를 올린 뒤 건너뜀 비율과
+공유 수로 판단하세요. 하루 이틀 조회수로는 알 수 없습니다.
+
+### 팔로워가 거의 없을 때 먼저 볼 것
+
+인스타 앱 → 설정 → **계정 상태(Account Status)**에서 추천 제한이 없는지 확인.
+제한이 걸려 있으면 어떤 영상도 팔로워가 아닌 사람에게 추천되지 않습니다.
+
+## 이전 로테이션 (2026-11-16 ~ 12-24)
 
 하루 1개, 6일 주기: 도형 · 실제 문항 · 도형 · 텍스트 퍼즐 · 도형 · 수수께끼.
 - 도형 24종이 4일 중 3일을 채워 32일마다 같은 퍼즐이 반복되던 문제(10/11부터
@@ -246,6 +268,11 @@ Invoke-RestMethod -Method Post -Headers $h -Body $body "https://iq.dailyenterkr.
   CPU 약 200초, 하루 2회)하고 업로드에서 실패 → Vercel Hobby의 월 4 CPU-시간을
   소진 → 사이트 전체가 `DEPLOYMENT_DISABLED`(402)로 정지. 이제 크론은 시작 시
   Supabase를 한 번 확인하고, 안 되면 아무 작업도 하지 않고 끝냅니다.
+- **Supabase가 막혀도 인스타 게시를 계속하려면**: Vercel 대시보드 → Storage →
+  Blob → **Public** 스토어 생성 후 이 프로젝트에 연결(무료). `BLOB_READ_WRITE_TOKEN`이
+  생기면 영상·표지를 Blob에 올리고 3일 뒤 자동 삭제합니다. 이때 중복 게시는
+  인스타의 최근 게시물 목록으로 막습니다. 쓰레드는 토큰이 Supabase에 있어 쉽니다.
+- 제한 중에도 크론이 3일 지난 릴스를 계속 지웁니다.
 - 이미 제한된 상태라면 코드만으로는 못 풉니다: Supabase 대시보드 → Storage →
   `ig-media` → `reels` 폴더 삭제(또는 Usage에서 제한 사유 확인) 후 정상화.
 

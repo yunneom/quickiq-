@@ -4,6 +4,7 @@ import type { Question } from '@/lib/questions/types';
 import type { Scene } from './quiz-scene';
 import type { BgScene } from './reel-bg';
 import { EXTRA_SHAPE_POSTS, SHAPE_POSTS, type ShapePost } from './shape-quizzes';
+import { popAnswer, popPuzzle, type PopSpec } from './pop/puzzles';
 import {
   SLOTS_PER_DAY,
   LEGACY_SLOTS_PER_DAY,
@@ -78,6 +79,8 @@ export interface IgPostPlan {
   hook?: string;
   /** Full question text — the card may strip an inline sequence, this never does. */
   prompt?: string;
+  /** Set from POP_EPOCH: the post is a pop puzzle and has its own renderer. */
+  pop?: PopSpec;
 }
 
 /** Questions that render correctly as a standalone card. */
@@ -1778,6 +1781,7 @@ const QUESTION_ORDINAL_BASE = legacyQuestionOrdinalAt(ONE_A_DAY_EPOCH);
  */
 export function planForSlot(dayIndex: number, slot = 0): IgPostPlan | null {
   if (dayIndex < ONE_A_DAY_EPOCH) return legacyPlanForSlot(dayIndex, slot);
+  if (dayIndex >= POP_EPOCH) return popPlan(popPuzzle(dayIndex - POP_EPOCH));
   if (dayIndex >= EASY_EPOCH) return easyPlanForDay(dayIndex);
   if (dayIndex >= VARIETY_EPOCH) return varietyPlanForDay(dayIndex);
 
@@ -1960,9 +1964,52 @@ function easyPlanForDay(dayIndex: number): IgPostPlan | null {
   return baitPlan(RIDDLE_POSTS[(ordinal * stride) % RIDDLE_POSTS.length]);
 }
 
-/** Exposed for tests: the easy shape pool. */
-export function easyShapeCountForTest(): number {
-  return EASY_SHAPES.length;
+/**
+ * POP cadence (from POP_EPOCH, 2026-12-25) — one search puzzle a day
+ * ("one cat is different", "find 67"), full-bleed and bright, with the
+ * answer inside the reel. Replaces the dark card reel, which spent 10 of
+ * its 27 seconds on an ad and an end card and never paid off.
+ *
+ * Puzzles are generated from the day, so the pool has no end. The cover
+ * and caption still never state the answer.
+ */
+export const POP_EPOCH = 20812;
+
+const POP_TAG: Record<PopSpec['kind'], string> = {
+  icon: '#oddoneout',
+  number: '#findthenumber',
+  color: '#colortest',
+  letter: '#findtheletter',
+};
+
+function popPlan(spec: PopSpec): IgPostPlan {
+  return {
+    key: `bait-${spec.id}`,
+    // The card is only a text description here — `pop` carries the picture.
+    card: {
+      label: 'VISUAL PUZZLE',
+      badge: null,
+      prompt: spec.title,
+      options: [],
+      bg: 'slate',
+      theme: 'purple',
+      footer: 'Free IQ test: link in bio',
+    },
+    caption: [
+      `${spec.title}: a 9-second visual puzzle 👀`,
+      '',
+      'How many seconds did it take you?',
+      '',
+      'Want a harder one? The full 30-question IQ test (estimated score) is free. Link in bio.',
+      '',
+      `#visualpuzzle #brainteaser #iqtest ${POP_TAG[spec.kind]}`,
+    ].join('\n'),
+    answer: popAnswer(spec),
+    explain: spec.explain,
+    hook: `${spec.title} 👀`,
+    prompt: 'You have 9 seconds.',
+    pop: spec,
+  };
 }
 
 /** Exposed for tests: the riddle pool. */

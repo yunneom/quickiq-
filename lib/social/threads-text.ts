@@ -51,8 +51,9 @@ export function threadsPostText(
   // The daily post promises what the cron delivers: tomorrow's run
   // reveals the answer under the Instagram post. An encore re-runs an old
   // puzzle, so it promises nothing.
-  const ask =
-    variant === 'daily'
+  const ask = plan.pop
+    ? 'How many seconds did it take you?'
+    : variant === 'daily'
       ? 'Reply with your letter before you peek 👇'
       : 'Reply with your letter 👇 No googling.';
   const promo = `Free 30-question IQ test · no sign-up · 7 min → ${threadsLink(siteUrl, variant)}`;

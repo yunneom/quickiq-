@@ -1,0 +1,200 @@
+/**
+ * "Pop" puzzles — search puzzles that fill the frame: a grid of
+ * identical tiles with exactly ONE different. The task is readable in a
+ * glance with the sound off and needs no English beyond three words.
+ *
+ * Every puzzle is generated from its ordinal, so the pool never runs out
+ * and never repeats, and the answer is known by construction: the odd
+ * cell is the only one drawn with the odd variant.
+ *
+ * Pure and dependency-free: the edge card route imports the planner.
+ */
+
+export type PopKind = 'icon' | 'number' | 'color' | 'letter';
+
+export type IconName =
+  | 'cat'
+  | 'smile'
+  | 'fish'
+  | 'pizza'
+  | 'ghost'
+  | 'mushroom'
+  | 'robot'
+  | 'donut';
+
+export interface PopPalette {
+  bg: string;
+  /** First headline line / second headline line. */
+  ink: string;
+  accent: string;
+}
+
+export interface PopSpec {
+  id: string;
+  kind: PopKind;
+  rows: number;
+  cols: number;
+  /** 0-based cell of the one different tile. */
+  oddRow: number;
+  oddCol: number;
+  /** Two short upper-case lines; the second is the accent line. */
+  headline: readonly [string, string];
+  /** What each tile shows: an icon name, text, or a fill colour. */
+  base: string;
+  odd: string;
+  palette: PopPalette;
+  /** Caption-side wording. */
+  title: string;
+  explain: string;
+}
+
+/** Saturated flat backgrounds — the opposite of the near-black cards. */
+export const PALETTES: readonly PopPalette[] = [
+  { bg: '#FFD400', ink: '#111111', accent: '#E3001B' },
+  { bg: '#1F4BFF', ink: '#FFFFFF', accent: '#FFE600' },
+  { bg: '#FF3B2F', ink: '#FFFFFF', accent: '#FFE600' },
+  { bg: '#00C46A', ink: '#0B0B0B', accent: '#FFFFFF' },
+  { bg: '#7B2CFF', ink: '#FFFFFF', accent: '#FFE600' },
+];
+
+const ICONS: ReadonlyArray<{ name: IconName; plural: string; difference: string }> = [
+  { name: 'cat', plural: 'CAT', difference: 'it is winking' },
+  { name: 'pizza', plural: 'PIZZA', difference: 'it is missing a slice of pepperoni' },
+  { name: 'ghost', plural: 'GHOST', difference: 'its mouth is upside down' },
+  { name: 'fish', plural: 'FISH', difference: 'it swims the other way' },
+  { name: 'robot', plural: 'ROBOT', difference: 'its antenna leans the other way' },
+  { name: 'smile', plural: 'FACE', difference: 'it is not smiling' },
+  { name: 'mushroom', plural: 'MUSHROOM', difference: 'it is missing a spot' },
+  { name: 'donut', plural: 'DONUT', difference: 'someone took a bite' },
+];
+
+/** [repeated, odd] — the odd number is the target named in the headline. */
+const NUMBERS: ReadonlyArray<readonly [string, string]> = [
+  ['76', '67'],
+  ['98', '89'],
+  ['52', '25'],
+  ['38', '88'],
+  ['96', '69'],
+  ['17', '71'],
+  ['65', '56'],
+  ['80', '88'],
+];
+
+const LETTERS: ReadonlyArray<readonly [string, string]> = [
+  ['O', 'Q'],
+  ['E', 'F'],
+  ['M', 'N'],
+  ['C', 'G'],
+  ['B', '8'],
+  ['V', 'Y'],
+  ['P', 'R'],
+  ['S', '5'],
+];
+
+/** [repeated, odd] fills — clearly visible, not a colour-blindness test. */
+const COLORS: ReadonlyArray<readonly [string, string]> = [
+  ['#2F6BFF', '#5080FF'],
+  ['#FF4D3D', '#FF6B5E'],
+  ['#12B76A', '#38C684'],
+  ['#8B3DFF', '#9D5BFF'],
+  ['#FF8A00', '#FF9E2E'],
+];
+
+/** Icons and numbers lead — the most thumbnail-friendly of the four. */
+export const POP_CYCLE: readonly PopKind[] = [
+  'icon',
+  'number',
+  'icon',
+  'color',
+  'number',
+  'letter',
+];
+
+/** Small deterministic PRNG (mulberry32). */
+function rng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** How many puzzles of `kind` came before position `ordinal`. */
+function indexWithinKind(ordinal: number, kind: PopKind): number {
+  const perCycle = POP_CYCLE.filter((k) => k === kind).length;
+  const r = ordinal % POP_CYCLE.length;
+  return (
+    Math.floor(ordinal / POP_CYCLE.length) * perCycle +
+    POP_CYCLE.slice(0, r).filter((k) => k === kind).length
+  );
+}
+
+/** The n-th pop puzzle (n ≥ 0). Same n → same puzzle, always. */
+export function popPuzzle(ordinal: number): PopSpec {
+  const kind = POP_CYCLE[ordinal % POP_CYCLE.length];
+  const nth = indexWithinKind(ordinal, kind);
+  const rand = rng(ordinal * 7919 + 17);
+
+  const [rows, cols] =
+    kind === 'icon' ? [5, 5] : kind === 'number' ? [7, 5] : kind === 'color' ? [5, 5] : [6, 6];
+  // Never the outer ring: the eye starts at the top-left corner and the
+  // edges sit closest to Instagram's buttons.
+  const oddRow = 1 + Math.floor(rand() * (rows - 2));
+  const oddCol = 1 + Math.floor(rand() * (cols - 2));
+  const palette = PALETTES[ordinal % PALETTES.length];
+  const where = `row ${oddRow + 1}, column ${oddCol + 1}`;
+  const common = { id: `pop-${kind}-${ordinal}`, kind, rows, cols, oddRow, oddCol, palette };
+
+  if (kind === 'icon') {
+    const icon = ICONS[nth % ICONS.length];
+    return {
+      ...common,
+      headline: [`ONE ${icon.plural}`, 'IS DIFFERENT'],
+      base: icon.name,
+      odd: `${icon.name}:odd`,
+      title: `Find the different ${icon.plural.toLowerCase()}`,
+      explain: `The one in ${where}: ${icon.difference}.`,
+    };
+  }
+  if (kind === 'number') {
+    const [base, odd] = NUMBERS[nth % NUMBERS.length];
+    return {
+      ...common,
+      headline: ['CAN YOU', `FIND ${odd}?`],
+      base,
+      odd,
+      title: `Find the number ${odd}`,
+      explain: `${odd} is in ${where}; every other tile is ${base}.`,
+    };
+  }
+  if (kind === 'letter') {
+    const [base, odd] = LETTERS[nth % LETTERS.length];
+    return {
+      ...common,
+      headline: ['CAN YOU', `FIND THE ${odd}?`],
+      base,
+      odd,
+      title: `Find the ${odd}`,
+      explain: `The ${odd} is in ${where}; every other tile is ${base}.`,
+    };
+  }
+  const [base, odd] = COLORS[nth % COLORS.length];
+  return {
+    ...common,
+    headline: ['ONE COLOR', 'IS DIFFERENT'],
+    base,
+    odd,
+    // A coloured background shifts how the tiles read — keep it neutral.
+    palette: { bg: '#111318', ink: '#FFFFFF', accent: '#FFE600' },
+    title: 'Find the different color',
+    explain: `The lighter tile is in ${where}.`,
+  };
+}
+
+/** Human-readable answer, used by the next-day comment. */
+export function popAnswer(spec: PopSpec): string {
+  return `row ${spec.oddRow + 1}, column ${spec.oddCol + 1}`;
+}
