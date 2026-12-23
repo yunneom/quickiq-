@@ -116,27 +116,24 @@ describe('new puzzle integrity', () => {
 
 describe('easy cadence', () => {
   it('runs shape · question · riddle · shape · text · riddle from EASY_EPOCH', async () => {
-    const { EASY_EPOCH } = await import('../../lib/social/ig-content');
+    const { EASY_EPOCH, POP_EPOCH } = await import('../../lib/social/ig-content');
     const expected = ['shape', 'question', 'riddle', 'shape', 'text', 'riddle'];
-    for (let n = 0; n < 36; n++) {
+    for (let n = 0; n < POP_EPOCH - EASY_EPOCH; n++) {
       assert.equal(kindOf(plansForDay(EASY_EPOCH + n)[0].key), expected[n % 6], `day +${n}`);
     }
   });
 
-  it('serves only easy real questions and every easy shape before repeating', async () => {
-    const { EASY_EPOCH, easyShapeCountForTest } = await import('../../lib/social/ig-content');
+  it('serves only easy real questions while it ran', async () => {
+    const { EASY_EPOCH, POP_EPOCH } = await import('../../lib/social/ig-content');
     const easyIds = new Set(
       eligibleQuestions()
         .filter((q) => q.difficulty <= 3)
         .map((q) => `q-${q.id}`),
     );
-    const shapes: string[] = [];
-    for (let d = EASY_EPOCH; d < EASY_EPOCH + 120; d++) {
+    for (let d = EASY_EPOCH; d < POP_EPOCH; d++) {
       const key = plansForDay(d)[0].key;
       if (kindOf(key) === 'question') assert.ok(easyIds.has(key), key);
-      if (kindOf(key) === 'shape' && shapes.length < easyShapeCountForTest()) shapes.push(key);
     }
-    assert.equal(new Set(shapes).size, easyShapeCountForTest());
   });
 
   it('keeps the variety cadence for days before EASY_EPOCH', async () => {

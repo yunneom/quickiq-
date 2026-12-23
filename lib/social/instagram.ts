@@ -88,12 +88,15 @@ export async function createImageContainer(args: {
 export async function createReelsContainer(args: {
   videoUrl: string;
   caption: string;
+  /** Public JPEG for the grid/cover. Without it Instagram uses frame 0. */
+  coverUrl?: string;
 }): Promise<IgResult<{ id: string }>> {
   return igPost<{ id: string }>('/media', {
     media_type: 'REELS',
     video_url: args.videoUrl,
     caption: args.caption,
     share_to_feed: 'true',
+    ...(args.coverUrl ? { cover_url: args.coverUrl } : {}),
   });
 }
 
@@ -280,9 +283,14 @@ export async function publishImagePost(args: {
 export async function publishReelPost(args: {
   videoUrl: string;
   caption: string;
+  coverUrl?: string;
   deadlineAt?: number;
 }): Promise<IgResult<{ id: string }>> {
-  const container = await createReelsContainer(args);
+  let container = await createReelsContainer(args);
+  // A rejected cover must not cost the post — frame 0 is a fine cover.
+  if (!container.ok && args.coverUrl) {
+    container = await createReelsContainer({ ...args, coverUrl: undefined });
+  }
   if (!container.ok) {
     return { ok: false, reason: `create:${container.reason}` };
   }
@@ -392,6 +400,108 @@ export async function listComments(
       url = raw.paging?.next;
     }
     return { ok: true, data: out };
+  } catch (err) {
+    return { ok: false, reason: err instanceof Error ? err.message : 'fetch_failed' };
+  }
+}
+
+/**
+ * Whether this account already published something on the given UTC day.
+ * The publishing guard when our own ledger is unreachable: Instagram
+ * itself knows what went out, including a publish whose response we lost.
+ */
+export async function hasPostedOnDay(dayIndex: number): Promise<IgResult<boolean>> {
+  const media = await listRecentMedia(5);
+  if (!media.ok) return media;
+  return {
+    ok: true,
+    data: media.data.some((m) => Math.floor(Date.parse(m.timestamp) / 86_400_000) === dayIndex),
+  };
+}
+
+/** Today's scheduled post if Instagram already has it, matched on the caption's first line. */
+export async function findPostToday(
+  dayIndex: number,
+  caption: string,
+): Promise<IgResult<IgMedia | null>> {
+  const media = await listRecentMedia(10);
+  if (!media.ok) return media;
+  const title = caption.split('\n')[0].trim();
+  const hit = media.data.find(
+    (m) =>
+      Math.floor(Date.parse(m.timestamp) / 86_400_000) === dayIndex &&
+      m.caption?.split('\n')[0].trim() === title,
+  );
+  return { ok: true, data: hit ?? null };
+}
+
+export interface IgMedia {
+  id: string;
+  timestamp: string;
+  permalink?: string;
+  caption?: string;
+  /** REELS, FEED, … — decides which metrics exist. */
+  media_product_type?: string;
+}
+
+/** Our most recent posts, newest first. */
+export async function listRecentMedia(limit: number): Promise<IgResult<IgMedia[]>> {
+  if (!isInstagramConfigured()) return { ok: false, reason: 'instagram_not_configured' };
+  const r = await igGet<{ data?: IgMedia[] }>(`/${IG_USER_ID}/media`, {
+    fields: 'id,timestamp,permalink,caption,media_product_type',
+    limit: String(limit),
+  });
+  if (!r.ok) return r;
+  // An answer without a list is not "no posts" — callers decide on it.
+  if (!Array.isArray(r.data.data)) return { ok: false, reason: 'media_list_missing' };
+  return { ok: true, data: r.data.data };
+}
+
+/** Follower and post counts for our own account. */
+export function getAccountCounts(): Promise<
+  IgResult<{ username?: string; followers_count?: number; media_count?: number }>
+> {
+  return igGet(`/${IG_USER_ID}`, { fields: 'username,followers_count,media_count' });
+}
+
+const POST_METRICS = ['views', 'reach', 'likes', 'comments', 'shares', 'saved'];
+/** Asking for these on an image post fails the whole request. */
+const REEL_ONLY_METRICS = ['ig_reels_avg_watch_time', 'reels_skip_rate'];
+
+/**
+ * Per-post performance. Needs the insights permission on the token; the
+ * reason is returned as-is so the operator can see when it is missing.
+ */
+export async function getPostInsights(
+  media: Pick<IgMedia, 'id' | 'media_product_type'>,
+): Promise<IgResult<Record<string, number>>> {
+  const metrics =
+    media.media_product_type === 'REELS' ? [...POST_METRICS, ...REEL_ONLY_METRICS] : POST_METRICS;
+  const r = await igGet<{
+    data?: Array<{ name: string; values?: Array<{ value: number }>; total_value?: { value: number } }>;
+  }>(`/${media.id}/insights`, { metric: metrics.join(',') });
+  if (!r.ok) return r;
+  const out: Record<string, number> = {};
+  for (const m of r.data.data ?? []) {
+    const v = m.total_value?.value ?? m.values?.[0]?.value;
+    if (typeof v === 'number') out[m.name] = v;
+  }
+  return { ok: true, data: out };
+}
+
+async function igGet<T>(path: string, params: Record<string, string>): Promise<IgResult<T>> {
+  if (!IG_ACCESS_TOKEN) return { ok: false, reason: 'instagram_not_configured' };
+  try {
+    const qs = new URLSearchParams({ ...params, access_token: IG_ACCESS_TOKEN });
+    const res = await fetch(`${GRAPH}${path}?${qs}`, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(15_000),
+    });
+    const raw = (await res.json().catch(() => ({}))) as T & { error?: { message?: string } };
+    if (!res.ok || raw.error) {
+      return { ok: false, reason: raw.error?.message ?? `http_${res.status}` };
+    }
+    return { ok: true, data: raw };
   } catch (err) {
     return { ok: false, reason: err instanceof Error ? err.message : 'fetch_failed' };
   }

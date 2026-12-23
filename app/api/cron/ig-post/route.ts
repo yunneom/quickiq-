@@ -5,6 +5,8 @@ import {
   publishImagePost,
   publishReelPost,
   getPublishingQuota,
+  findPostToday,
+  hasPostedOnDay,
   postComment,
 } from '@/lib/social/instagram';
 import { pickComments } from '@/lib/social/comments';
@@ -38,7 +40,8 @@ import {
   type IgPostPlan,
 } from '@/lib/social/ig-content';
 import { buildReelVideo } from '@/lib/social/reel';
-import { uploadPublicMedia, uploadPublicVideo } from '@/lib/social/storage';
+import { isBlobConfigured, uploadPublicMedia, uploadPublicVideo } from '@/lib/social/storage';
+import { popCoverJpeg, popStillJpeg } from '@/lib/social/pop/build';
 import sharp from 'sharp';
 import { getSiteUrl } from '@/lib/site-url';
 import { isSupabaseConfigured, createSupabaseAdmin } from '@/lib/supabase/server';
@@ -212,14 +215,27 @@ export async function GET(req: Request) {
       .select('id')
       .limit(1);
     if (preflight) {
-      Sentry.captureMessage('ig cron skipped: supabase unavailable', {
+      Sentry.captureMessage('ig cron: supabase unavailable', {
         level: 'error',
         tags: { area: 'instagram', step: 'preflight' },
         extra: { message: preflight.message },
       });
+      // A project restricted for storage size can still list and delete,
+      // so every run works the backlog down instead of waiting for the
+      // restriction to lift first.
+      const retention = await pruneOldMedia(Date.now() + 40_000).catch(() => null);
+      const degraded = await postWithoutSupabase({
+        plan: allPlans[0],
+        day,
+        // Only the plain scheduled post: replays, single slots and test
+        // labels all rely on the ledger to stay safe.
+        eligible: day === today && !testLabel && onlySlot === null && allPlans.length === 1,
+        siteUrl: getSiteUrl(),
+        deadlineAt: startedAt + TOTAL_BUDGET_MS,
+      });
       return NextResponse.json(
-        { skipped: 'supabase_unavailable', reason: preflight.message },
-        { status: 503 },
+        { supabase: 'unavailable', reason: preflight.message, retention, degraded },
+        { status: degraded.status === 'published' ? 200 : 503 },
       );
     }
   }
@@ -400,6 +416,35 @@ function buildPostKey(
   return `${day}:${slot}:${plan.key}${testLabel ? `:test-${testLabel}` : ''}`;
 }
 
+/**
+ * Today's post while Supabase is down: media goes to Vercel Blob, and
+ * Instagram's own list of recent posts stands in for the ledger. If
+ * either is missing nothing is built — an encode whose output cannot be
+ * stored, or that might double-post, is worse than a missed day.
+ */
+async function postWithoutSupabase(args: {
+  plan: IgPostPlan;
+  day: number;
+  eligible: boolean;
+  siteUrl: string;
+  deadlineAt: number;
+}): Promise<{ status: string; reason?: string }> {
+  if (!args.eligible) return { status: 'skipped', reason: 'needs_ledger' };
+  if (!isBlobConfigured()) return { status: 'skipped', reason: 'no_blob_store' };
+  const posted = await hasPostedOnDay(args.day);
+  if (!posted.ok) return { status: 'skipped', reason: `cannot_verify_today: ${posted.reason}` };
+  if (posted.data) return { status: 'skipped', reason: 'already_posted' };
+  return publishSlot({
+    day: args.day,
+    slot: 0,
+    plan: args.plan,
+    testLabel: null,
+    siteUrl: args.siteUrl,
+    deadlineAt: args.deadlineAt,
+    ledger: false,
+  });
+}
+
 /** Claim → build → publish → record, for a single slot. */
 async function publishSlot(args: {
   day: number;
@@ -408,13 +453,16 @@ async function publishSlot(args: {
   testLabel: string | null;
   siteUrl: string;
   deadlineAt: number;
+  /** False only when Supabase is down and the caller checked Instagram itself. */
+  ledger?: boolean;
 }): Promise<PostOutcome> {
   const { day, slot, plan, testLabel, siteUrl, deadlineAt } = args;
+  const useLedger = args.ledger !== false && isSupabaseConfigured();
   const postKey = buildPostKey(day, slot, plan, testLabel);
 
   // Claim the slot BEFORE publishing so a concurrent/retried run can't
   // post the same card twice (unique violation → skip/take-over).
-  if (isSupabaseConfigured()) {
+  if (useLedger) {
     const admin = createSupabaseAdmin();
     const { error } = await admin
       .from('ig_posts')
@@ -463,6 +511,19 @@ async function publishSlot(args: {
         });
         return { slot, postKey, status: 'failed', reason: `ledger: ${error.message}` };
       }
+    } else if (!testLabel && day === utcDayIndex()) {
+      // A fresh claim on today's post does not prove it never went out:
+      // an earlier run may have published it while Supabase was down and
+      // could not write the row. Instagram knows; adopt what it has. If
+      // the lookup itself fails, carry on as before — the ledger is up.
+      const live = await findPostToday(day, plan.caption);
+      if (live.ok && live.data) {
+        await admin
+          .from('ig_posts')
+          .update({ status: 'published', media_id: live.data.id })
+          .eq('post_key', postKey);
+        return { slot, postKey, status: 'skipped', reason: 'already_on_instagram' };
+      }
     }
   }
 
@@ -477,12 +538,18 @@ async function publishSlot(args: {
   let reelUrl = '';
   let published: Awaited<ReturnType<typeof publishReelPost>>;
 
-  const reel = await buildReelVideo({
-    dayIndex: day,
-    slot,
-    baseUrl: siteUrl,
-    deadlineAt: reelDeadline - MIN_REEL_PUBLISH_MS,
-  });
+  // Pop posts store the cover first: it is needed anyway, and a storage
+  // that refuses a small JPEG is not worth a video encode.
+  const cover = plan.pop ? await storeJpeg(`${postKey}-cover`, () => popCoverJpeg(plan.pop!)) : null;
+  const reel: Awaited<ReturnType<typeof buildReelVideo>> =
+    plan.pop && !cover
+      ? { ok: false, reason: 'cover_not_stored' }
+      : await buildReelVideo({
+          dayIndex: day,
+          slot,
+          baseUrl: siteUrl,
+          deadlineAt: reelDeadline - MIN_REEL_PUBLISH_MS,
+        });
   if (!reel.ok) {
     published = { ok: false, reason: `build:${reel.reason}` };
   } else if (Date.now() > reelDeadline - MIN_REEL_PUBLISH_MS) {
@@ -500,6 +567,7 @@ async function publishSlot(args: {
       reelUrl = upload.url;
       published = await publishReelPost({
         videoUrl: upload.url,
+        coverUrl: cover ?? undefined,
         // CC BY footage carries its credit into the caption — that IS
         // the license compliance, so it must never be dropped.
         caption: reel.credit
@@ -524,16 +592,21 @@ async function publishSlot(args: {
     // Instagram's documented image format is JPEG; the card route emits
     // PNG (ImageResponse has no JPEG mode). Re-encode into storage and
     // hand IG the stable JPEG URL instead of the PNG route.
-    const jpegUrl = await cardAsJpeg(imageUrl, postKey);
-    mediaUrl = jpegUrl ?? imageUrl;
-    published = await publishImagePost({
-      imageUrl: mediaUrl,
-      caption: plan.caption,
-      deadlineAt,
-    });
+    const jpegUrl = await stillFor(plan, imageUrl, postKey);
+    if (!jpegUrl && plan.pop) {
+      // The card route only knows a pop puzzle's title, not its picture.
+      published = { ok: false, reason: `still_not_stored after ${fallbackReason}` };
+    } else {
+      mediaUrl = jpegUrl ?? imageUrl;
+      published = await publishImagePost({
+        imageUrl: mediaUrl,
+        caption: plan.caption,
+        deadlineAt,
+      });
+    }
   }
 
-  if (isSupabaseConfigured()) {
+  if (useLedger) {
     const admin = createSupabaseAdmin();
     await admin
       .from('ig_posts')
@@ -556,7 +629,7 @@ async function publishSlot(args: {
   // other channels. Best-effort and deduped per platform, because a
   // failed Instagram slot is retried by the next run.
   const { crossPosted, crossPostNotes } =
-    reel.ok && reelUrl
+    useLedger && reel.ok && reelUrl
       ? await crossPostReel({
           postKey,
           plan,
@@ -586,7 +659,7 @@ async function publishSlot(args: {
   // Seed engagement — best-effort, must never fail the post itself.
   const commentNotes: string[] = [];
   let commentsPosted = 0;
-  for (const message of pickComments(day, slot)) {
+  for (const message of pickComments(day, slot, Boolean(plan.pop))) {
     const result = await postComment(published.data.id, message).catch(
       (err) => ({ ok: false as const, reason: String(err) }),
     );
@@ -626,7 +699,9 @@ async function postThreadsEncore(args: {
 
   const result = await crossPostOnce('threads', key, async () => {
     const cardUrl = `${siteUrl}/api/ig/card?d=${encoreDay}&s=0`;
-    const imageUrl = (await cardAsJpeg(cardUrl, `threads-encore-${today}`)) ?? cardUrl;
+    const still = await stillFor(plan, cardUrl, `threads-encore-${today}`);
+    if (!still && plan.pop) return { ok: false, reason: 'still_not_stored' };
+    const imageUrl = still ?? cardUrl;
     const r = await publishImageToThreads({
       imageUrl,
       text: threadsPostText(plan, siteUrl, 'encore'),
@@ -726,13 +801,27 @@ async function cardAsJpeg(
       signal: AbortSignal.timeout(20_000),
     });
     if (!res.ok) return null;
-    const jpeg = await sharp(Buffer.from(await res.arrayBuffer()))
-      .flatten({ background: '#0B0E14' })
-      .jpeg({ quality: 90 })
-      .toBuffer();
+    const png = Buffer.from(await res.arrayBuffer());
+    return await storeJpeg(postKey, () =>
+      sharp(png).flatten({ background: '#0B0E14' }).jpeg({ quality: 90 }).toBuffer(),
+    );
+  } catch {
+    return null;
+  }
+}
+
+/** The still image for a post: pop puzzles render their own, others use the card. */
+function stillFor(plan: IgPostPlan, cardUrl: string, name: string): Promise<string | null> {
+  const { pop } = plan;
+  return pop ? storeJpeg(name, () => popStillJpeg(pop)) : cardAsJpeg(cardUrl, name);
+}
+
+/** Render a JPEG and park it in public storage; null on any failure. */
+async function storeJpeg(name: string, render: () => Promise<Buffer>): Promise<string | null> {
+  try {
     const upload = await uploadPublicMedia(
-      `cards/${postKey.replace(/:/g, '-')}.jpg`,
-      jpeg,
+      `cards/${name.replace(/:/g, '-')}.jpg`,
+      await render(),
       'image/jpeg',
     );
     return upload.ok ? upload.url : null;

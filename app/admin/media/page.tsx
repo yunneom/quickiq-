@@ -45,6 +45,16 @@ const SCENES: Array<{ id: string; label: string }> = [
   { id: 'slate', label: '슬레이트 (스펠링)' },
 ];
 
+interface Insights {
+  account: { followers_count?: number; media_count?: number };
+  posts: Array<{
+    at: string;
+    title: string;
+    metrics?: Record<string, number>;
+    reason?: string;
+  }>;
+}
+
 export default function MediaAdminPage() {
   const [token, setToken] = useState('');
   const [authed, setAuthed] = useState(false);
@@ -66,6 +76,7 @@ export default function MediaAdminPage() {
   const [clipScene, setClipScene] = useState('rails');
   const [clipCredit, setClipCredit] = useState('');
   const [importNotes, setImportNotes] = useState<string[]>([]);
+  const [insights, setInsights] = useState<Insights | null>(null);
   const [pexelsKey, setPexelsKey] = useState('');
   const [pexelsConfigured, setPexelsConfigured] = useState(false);
 
@@ -129,6 +140,24 @@ export default function MediaAdminPage() {
     // or need a useCallback purely to satisfy the linter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  async function loadInsights() {
+    setBusy(true);
+    setErr(null);
+    try {
+      const res = await fetch('/api/admin/insights', {
+        headers: { 'x-admin-token': token },
+        cache: 'no-store',
+      });
+      const body = (await res.json().catch(() => ({}))) as Insights & { error?: string };
+      if (!res.ok) setErr(`성과를 불러오지 못했습니다: ${body.error ?? res.status}`);
+      else setInsights(body);
+    } catch (e) {
+      setErr(`성과를 불러오지 못했습니다: ${String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function refresh(t: string) {
     setBusy(true);
@@ -592,6 +621,67 @@ export default function MediaAdminPage() {
           {err}
         </p>
       )}
+
+      {/* ------------------------------------------------ 릴스 성과 */}
+      <section className="mt-8 rounded-2xl border border-gray-200 bg-white p-5">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-lg font-bold text-gray-900">📊 릴스 성과 (최근 14개)</h2>
+          <button
+            type="button"
+            onClick={() => void loadInsights()}
+            disabled={busy}
+            className="shrink-0 rounded-lg bg-brand-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
+          >
+            불러오기
+          </button>
+        </div>
+        <p className="mt-1 text-xs leading-relaxed text-gray-500">
+          건너뜀은 3초 안에 넘긴 비율이라 낮을수록 좋고, 공유는 높을수록 좋습니다. 게시 후 이틀쯤
+          지나야 숫자가 채워집니다.
+        </p>
+        {insights && (
+          <>
+            <p className="mt-3 text-sm font-semibold text-gray-800">
+              팔로워 {insights.account.followers_count ?? '—'}명 · 게시물{' '}
+              {insights.account.media_count ?? '—'}개
+            </p>
+            <div className="mt-2 overflow-x-auto">
+              <table className="w-full whitespace-nowrap text-left text-xs">
+                <thead className="text-gray-400">
+                  <tr>
+                    {['날짜', '조회', '도달', '건너뜀', '평균 시청', '공유', '제목'].map((h) => (
+                      <th key={h} className="py-1 pr-3 font-medium">{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="text-gray-700">
+                  {insights.posts.map((p) => (
+                    <tr key={p.at} className="border-t border-gray-100">
+                      <td className="py-1.5 pr-3">{p.at.slice(5, 10)}</td>
+                      {p.metrics ? (
+                        <>
+                          <td className="pr-3">{p.metrics.views ?? '—'}</td>
+                          <td className="pr-3">{p.metrics.reach ?? '—'}</td>
+                          <td className="pr-3">{p.metrics.reels_skip_rate ?? '—'}</td>
+                          <td className="pr-3">
+                            {p.metrics.ig_reels_avg_watch_time !== undefined
+                              ? `${(p.metrics.ig_reels_avg_watch_time / 1000).toFixed(1)}초`
+                              : '—'}
+                          </td>
+                          <td className="pr-3">{p.metrics.shares ?? '—'}</td>
+                        </>
+                      ) : (
+                        <td colSpan={5} className="pr-3 text-red-600">{p.reason}</td>
+                      )}
+                      <td>{p.title}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </section>
 
       {/* ------------------------------------------------ 크로스포스팅 */}
       <section className="mt-8 rounded-2xl border border-gray-200 bg-white p-5">

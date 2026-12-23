@@ -23,6 +23,7 @@ import { loadClip, pickClipForSlot, readClipManifest } from './clips';
 import { extractClipFrames } from './clip-frames';
 import { MURAL_STYLES, muralEligible, paintMural } from './mural';
 import { loadMural, pickMuralForSlot, readMuralManifest } from './murals';
+import { buildPopReel } from './pop/build';
 
 /**
  * Builds the daily reel as an in-memory MP4 — now with a MOVING scene.
@@ -140,6 +141,17 @@ async function loadMuralLayer(
   }
 }
 
+/** Today's track from the operator's library, or null when there is none. */
+async function loadMusicBed(dayIndex: number, slot: number): Promise<Buffer | null> {
+  try {
+    const { tracks } = await readAudioManifest();
+    const id = pickTrackId(dayIndex, slot, tracks.map((t) => t.id));
+    return id ? await loadAudioTrack(id) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Deterministic soundtrack over the operator's library; silent on any failure. */
 async function attachSoundtrack(
   silent: Buffer,
@@ -246,6 +258,14 @@ export async function buildReelVideo(args: {
     const slot = args.slot ?? 0;
     const plan = planForSlot(args.dayIndex, slot);
     if (!plan) return { ok: false, reason: 'no_plan' };
+    // Pop puzzles draw and score themselves: no overlays, footage or wall.
+    if (plan.pop) {
+      return await buildPopReel({
+        spec: plan.pop,
+        music: await loadMusicBed(args.dayIndex, slot),
+        deadlineAt: args.deadlineAt,
+      });
+    }
     const scene = plan.card.bg;
 
     // A painted wall replaces the whole card treatment — question,
