@@ -5,6 +5,7 @@ import {
   publishImagePost,
   publishReelPost,
   getPublishingQuota,
+  findPostToday,
   hasPostedOnDay,
   postComment,
 } from '@/lib/social/instagram';
@@ -509,6 +510,19 @@ async function publishSlot(args: {
           extra: { postKey, message: error.message },
         });
         return { slot, postKey, status: 'failed', reason: `ledger: ${error.message}` };
+      }
+    } else if (!testLabel && day === utcDayIndex()) {
+      // A fresh claim on today's post does not prove it never went out:
+      // an earlier run may have published it while Supabase was down and
+      // could not write the row. Instagram knows; adopt what it has. If
+      // the lookup itself fails, carry on as before — the ledger is up.
+      const live = await findPostToday(day, plan.caption);
+      if (live.ok && live.data) {
+        await admin
+          .from('ig_posts')
+          .update({ status: 'published', media_id: live.data.id })
+          .eq('post_key', postKey);
+        return { slot, postKey, status: 'skipped', reason: 'already_on_instagram' };
       }
     }
   }

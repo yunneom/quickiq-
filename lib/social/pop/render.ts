@@ -18,9 +18,9 @@ export const POP_SECONDS = POP.solveSeconds + POP.revealSeconds;
 
 // Everything that matters stays inside the profile grid's 3:4 crop
 // (y 240–1680) and above Instagram's caption area.
-const CARD = { x: 70, y: 596, w: 940, h: 850, r: 48 };
-const HEAD_Y = 262;
-const TIMER_Y = 1500;
+const CARD = { x: 70, y: 622, w: 940, h: 820, r: 48 };
+const HEAD_Y = 302;
+const TIMER_Y = 1498;
 
 const GOOD = '#00B74A';
 

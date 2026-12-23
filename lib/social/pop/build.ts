@@ -60,7 +60,8 @@ async function encode(
     ? [
         '-stream_loop', '-1', '-i', io.mp3,
         '-filter_complex',
-        `[2:a]volume=0.35,afade=t=out:st=${POP_SECONDS - 0.6}:d=0.6[bed];[1:a][bed]amix=inputs=2:duration=first:normalize=0[a]`,
+        // amix takes its layout from the first input — the ticks are mono.
+        `[1:a]aformat=channel_layouts=stereo[fx];[2:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.35,afade=t=out:st=${POP_SECONDS - 0.6}:d=0.6[bed];[fx][bed]amix=inputs=2:duration=first:normalize=0[a]`,
         '-map', '0:v:0', '-map', '[a]',
       ]
     : ['-map', '0:v:0', '-map', '1:a:0'];
@@ -71,6 +72,10 @@ async function encode(
       '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${POP.width}x${POP.height}`, '-r', String(FPS), '-i', 'pipe:0',
       '-i', io.wav,
       ...audio,
+      // Convert and tag as BT.709: untagged HD is read as 709 by most
+      // players, which would shift the flat colours away from the cover.
+      '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p',
+      '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv',
       '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
       '-b:v', `${KBPS}k`, '-maxrate', '6000k', '-bufsize', '8000k', '-g', String(FPS),
       '-c:a', 'aac', '-b:a', '128k', '-ar', '44100', '-ac', '2',
@@ -137,7 +142,7 @@ export function popCoverJpeg(spec: PopSpec): Promise<Buffer> {
 export function popStillJpeg(spec: PopSpec): Promise<Buffer> {
   return sharp(Buffer.from(popCoverSvg(spec)))
     .removeAlpha()
-    .extract({ left: 0, top: 170, width: 1080, height: 1350 })
+    .extract({ left: 0, top: 200, width: 1080, height: 1350 })
     .jpeg({ quality: 90 })
     .toBuffer();
 }

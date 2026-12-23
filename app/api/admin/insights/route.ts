@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { withErrorHandling } from '@/lib/api/with-error-handling';
-import { getAccountCounts, getReelInsights, listRecentMedia } from '@/lib/social/instagram';
+import { getAccountCounts, getPostInsights, listRecentMedia } from '@/lib/social/instagram';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -25,7 +25,7 @@ export const GET = withErrorHandling('admin/insights', async (req: Request) => {
   }
   const posts = await Promise.all(
     media.data.map(async (m) => {
-      const r = await getReelInsights(m.id);
+      const r = await getPostInsights(m);
       return {
         at: m.timestamp,
         title: m.caption?.split('\n')[0].slice(0, 80) ?? '',

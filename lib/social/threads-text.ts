@@ -47,12 +47,18 @@ export function threadsPostText(
   variant: ThreadsVariant,
 ): string {
   const hook = (plan.hook ?? plan.card.badge ?? '').trim();
-  const prompt = (plan.prompt ?? plan.card.prompt).trim();
+  // The encore is a still: no clock is running on it.
+  const prompt =
+    plan.pop && variant === 'encore'
+      ? 'One tile is not like the others.'
+      : (plan.prompt ?? plan.card.prompt).trim();
   // The daily post promises what the cron delivers: tomorrow's run
   // reveals the answer under the Instagram post. An encore re-runs an old
   // puzzle, so it promises nothing.
   const ask = plan.pop
-    ? 'How many seconds did it take you?'
+    ? variant === 'daily'
+      ? 'How many seconds did it take you?'
+      : 'Which row and column?'
     : variant === 'daily'
       ? 'Reply with your letter before you peek 👇'
       : 'Reply with your letter 👇 No googling.';

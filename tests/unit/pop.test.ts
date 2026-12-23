@@ -66,6 +66,24 @@ describe('pop frames', () => {
     assert.ok(!popCoverSvg(p).includes('#00B74A'));
   });
 
+  it('keep the headline and card inside the profile grid crop (y 240-1680)', async () => {
+    const { default: sharp } = await import('sharp');
+    for (const n of [0, 1, 3, 5, 14]) {
+      const { data, info } = await sharp(Buffer.from(popCoverSvg(popPuzzle(n))))
+        .removeAlpha()
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+      const bg = data.subarray(0, 3);
+      const rowUsed = (y: number) => {
+        const row = data.subarray(y * info.width * 3, (y + 1) * info.width * 3);
+        for (let i = 0; i < row.length; i++) if (row[i] !== bg[i % 3]) return true;
+        return false;
+      };
+      for (let y = 0; y < 250; y++) assert.ok(!rowUsed(y), `puzzle ${n}: art at y ${y}`);
+      for (let y = 1550; y < info.height; y++) assert.ok(!rowUsed(y), `puzzle ${n}: art at y ${y}`);
+    }
+  });
+
   it('have finite geometry throughout', () => {
     for (let i = 0; i < POP_SECONDS * 30; i++) {
       assert.ok(!/NaN|undefined|Infinity/.test(popFrameSvg(p, i / 30)), `frame ${i}`);

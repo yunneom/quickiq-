@@ -419,18 +419,36 @@ export async function hasPostedOnDay(dayIndex: number): Promise<IgResult<boolean
   };
 }
 
+/** Today's scheduled post if Instagram already has it, matched on the caption's first line. */
+export async function findPostToday(
+  dayIndex: number,
+  caption: string,
+): Promise<IgResult<IgMedia | null>> {
+  const media = await listRecentMedia(10);
+  if (!media.ok) return media;
+  const title = caption.split('\n')[0].trim();
+  const hit = media.data.find(
+    (m) =>
+      Math.floor(Date.parse(m.timestamp) / 86_400_000) === dayIndex &&
+      m.caption?.split('\n')[0].trim() === title,
+  );
+  return { ok: true, data: hit ?? null };
+}
+
 export interface IgMedia {
   id: string;
   timestamp: string;
   permalink?: string;
   caption?: string;
+  /** REELS, FEED, … — decides which metrics exist. */
+  media_product_type?: string;
 }
 
 /** Our most recent posts, newest first. */
 export async function listRecentMedia(limit: number): Promise<IgResult<IgMedia[]>> {
   if (!isInstagramConfigured()) return { ok: false, reason: 'instagram_not_configured' };
   const r = await igGet<{ data?: IgMedia[] }>(`/${IG_USER_ID}/media`, {
-    fields: 'id,timestamp,permalink,caption',
+    fields: 'id,timestamp,permalink,caption,media_product_type',
     limit: String(limit),
   });
   if (!r.ok) return r;
@@ -446,25 +464,22 @@ export function getAccountCounts(): Promise<
   return igGet(`/${IG_USER_ID}`, { fields: 'username,followers_count,media_count' });
 }
 
-const REEL_METRICS = [
-  'views',
-  'reach',
-  'likes',
-  'comments',
-  'shares',
-  'saved',
-  'ig_reels_avg_watch_time',
-  'reels_skip_rate',
-] as const;
+const POST_METRICS = ['views', 'reach', 'likes', 'comments', 'shares', 'saved'];
+/** Asking for these on an image post fails the whole request. */
+const REEL_ONLY_METRICS = ['ig_reels_avg_watch_time', 'reels_skip_rate'];
 
 /**
- * Per-reel performance. Needs the insights permission on the token; the
+ * Per-post performance. Needs the insights permission on the token; the
  * reason is returned as-is so the operator can see when it is missing.
  */
-export async function getReelInsights(mediaId: string): Promise<IgResult<Record<string, number>>> {
+export async function getPostInsights(
+  media: Pick<IgMedia, 'id' | 'media_product_type'>,
+): Promise<IgResult<Record<string, number>>> {
+  const metrics =
+    media.media_product_type === 'REELS' ? [...POST_METRICS, ...REEL_ONLY_METRICS] : POST_METRICS;
   const r = await igGet<{
     data?: Array<{ name: string; values?: Array<{ value: number }>; total_value?: { value: number } }>;
-  }>(`/${mediaId}/insights`, { metric: REEL_METRICS.join(',') });
+  }>(`/${media.id}/insights`, { metric: metrics.join(',') });
   if (!r.ok) return r;
   const out: Record<string, number> = {};
   for (const m of r.data.data ?? []) {
