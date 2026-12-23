@@ -42,6 +42,7 @@ import {
 import { buildReelVideo } from '@/lib/social/reel';
 import { isBlobConfigured, uploadPublicMedia, uploadPublicVideo } from '@/lib/social/storage';
 import { popCoverJpeg, popStillJpeg } from '@/lib/social/pop/build';
+import { fetchPrebuilt, prebuiltReel } from '@/lib/social/pop/queue';
 import sharp from 'sharp';
 import { getSiteUrl } from '@/lib/site-url';
 import { isSupabaseConfigured, createSupabaseAdmin } from '@/lib/supabase/server';
@@ -417,8 +418,8 @@ function buildPostKey(
 }
 
 /**
- * Today's post while Supabase is down: media goes to Vercel Blob, and
- * Instagram's own list of recent posts stands in for the ledger. If
+ * Today's post while Supabase is down: media comes from the queue shipped
+ * with the site (public/reels) or goes to Vercel Blob, and Instagram's own list of recent posts stands in for the ledger. If
  * either is missing nothing is built — an encode whose output cannot be
  * stored, or that might double-post, is worse than a missed day.
  */
@@ -430,7 +431,9 @@ async function postWithoutSupabase(args: {
   deadlineAt: number;
 }): Promise<{ status: string; reason?: string }> {
   if (!args.eligible) return { status: 'skipped', reason: 'needs_ledger' };
-  if (!isBlobConfigured()) return { status: 'skipped', reason: 'no_blob_store' };
+  if (!isBlobConfigured() && !prebuiltReel(args.plan, args.siteUrl)) {
+    return { status: 'skipped', reason: 'not_prebuilt_and_no_blob_store' };
+  }
   const posted = await hasPostedOnDay(args.day);
   if (!posted.ok) return { status: 'skipped', reason: `cannot_verify_today: ${posted.reason}` };
   if (posted.data) return { status: 'skipped', reason: 'already_posted' };
@@ -540,9 +543,16 @@ async function publishSlot(args: {
 
   // Pop posts store the cover first: it is needed anyway, and a storage
   // that refuses a small JPEG is not worth a video encode.
-  const cover = plan.pop ? await storeJpeg(`${postKey}-cover`, () => popCoverJpeg(plan.pop!)) : null;
-  const reel: Awaited<ReturnType<typeof buildReelVideo>> =
-    plan.pop && !cover
+  // A reel already shipped with the site needs neither step.
+  const queued = prebuiltReel(plan, siteUrl);
+  const cover = queued
+    ? queued.coverUrl
+    : plan.pop
+      ? await storeJpeg(`${postKey}-cover`, () => popCoverJpeg(plan.pop!))
+      : null;
+  const reel: Awaited<ReturnType<typeof buildReelVideo>> = queued
+    ? await fetchPrebuilt(queued.videoUrl)
+    : plan.pop && !cover
       ? { ok: false, reason: 'cover_not_stored' }
       : await buildReelVideo({
           dayIndex: day,
@@ -556,10 +566,9 @@ async function publishSlot(args: {
     // Encoding ate the budget — don't start an IG upload we can't finish.
     published = { ok: false, reason: 'budget:no_time_for_reel_publish' };
   } else {
-    const upload = await uploadPublicVideo(
-      `reels/${postKey.replace(/:/g, '-')}.mp4`,
-      reel.buffer,
-    );
+    const upload = queued
+      ? { ok: true as const, url: queued.videoUrl }
+      : await uploadPublicVideo(`reels/${postKey.replace(/:/g, '-')}.mp4`, reel.buffer);
     if (!upload.ok) {
       published = { ok: false, reason: `upload:${upload.reason}` };
     } else {

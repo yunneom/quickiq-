@@ -1965,7 +1965,7 @@ function easyPlanForDay(dayIndex: number): IgPostPlan | null {
 }
 
 /**
- * POP cadence (from POP_EPOCH, 2026-12-25) — one search puzzle a day
+ * POP cadence (from POP_EPOCH, 2026-12-24) — one search puzzle a day
  * ("one cat is different", "find 67"), full-bleed and bright, with the
  * answer inside the reel. Replaces the dark card reel, which spent 10 of
  * its 27 seconds on an ad and an end card and never paid off.
@@ -1973,7 +1973,7 @@ function easyPlanForDay(dayIndex: number): IgPostPlan | null {
  * Puzzles are generated from the day, so the pool has no end. The cover
  * and caption still never state the answer.
  */
-export const POP_EPOCH = 20812;
+export const POP_EPOCH = 20811;
 
 const POP_TAG: Record<PopSpec['kind'], string> = {
   icon: '#oddoneout',
