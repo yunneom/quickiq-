@@ -497,9 +497,13 @@ async function igGet<T>(path: string, params: Record<string, string>): Promise<I
       cache: 'no-store',
       signal: AbortSignal.timeout(15_000),
     });
-    const raw = (await res.json().catch(() => ({}))) as T & { error?: { message?: string } };
+    const raw = (await res.json().catch(() => ({}))) as T & {
+      error?: { message?: string; code?: number };
+    };
     if (!res.ok || raw.error) {
-      return { ok: false, reason: raw.error?.message ?? `http_${res.status}` };
+      // 190 = the token itself is expired or revoked.
+      const prefix = raw.error?.code === 190 ? 'token_rejected: ' : '';
+      return { ok: false, reason: `${prefix}${raw.error?.message ?? `http_${res.status}`}` };
     }
     return { ok: true, data: raw };
   } catch (err) {

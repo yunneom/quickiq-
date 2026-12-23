@@ -17,7 +17,6 @@ import { popSoundWav } from './sound';
  */
 
 const FPS = 30;
-const KBPS = 4000;
 
 export type PopReelResult = { ok: true; buffer: Buffer } | { ok: false; reason: string };
 
@@ -77,7 +76,8 @@ async function encode(
       '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p',
       '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv',
       '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p',
-      '-b:v', `${KBPS}k`, '-maxrate', '6000k', '-bufsize', '8000k', '-g', String(FPS),
+      // Constant quality: flat artwork needs a fraction of a fixed bitrate.
+      '-crf', '20', '-maxrate', '6000k', '-bufsize', '8000k', '-g', String(FPS),
       '-c:a', 'aac', '-b:a', '128k', '-ar', '44100', '-ac', '2',
       '-t', String(POP_SECONDS), '-movflags', '+faststart',
       io.out,

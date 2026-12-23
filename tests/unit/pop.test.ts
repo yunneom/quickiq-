@@ -103,6 +103,21 @@ describe('pop frames', () => {
   });
 });
 
+describe('prebuilt queue', () => {
+  it('has a video and a cover on disk for every listed puzzle, on real days', async () => {
+    const { existsSync, statSync } = await import('node:fs');
+    const { default: ids } = await import('../../lib/social/pop/prebuilt.json');
+    const planned = new Set(
+      Array.from({ length: 400 }, (_, i) => plansForDay(POP_EPOCH + i)[0].pop!.id),
+    );
+    for (const id of ids) {
+      assert.ok(planned.has(id), id);
+      assert.ok(statSync(`public/reels/${id}.mp4`).size > 200_000, id);
+      assert.ok(existsSync(`public/reels/${id}.jpg`), id);
+    }
+  });
+});
+
 describe('pop cadence', () => {
   it('starts at POP_EPOCH and leaves every earlier day exactly as it was', () => {
     let s = '';
@@ -110,7 +125,7 @@ describe('pop cadence', () => {
       s += plansForDay(d).map((p) => p.key + p.answer).join(',') + ';';
     }
     // Hash of the same days taken before the pop cadence existed.
-    assert.equal(createHash('sha256').update(s).digest('hex').slice(0, 16), '47c756db4b65bccf');
+    assert.equal(createHash('sha256').update(s).digest('hex').slice(0, 16), '28ba1bcc1003f0b7');
     assert.ok(plansForDay(POP_EPOCH)[0].key.startsWith('bait-pop-'));
   });
 

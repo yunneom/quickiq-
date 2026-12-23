@@ -38,7 +38,8 @@ jobs:
         run: |
           for u in "https://iq.dailyenterkr.com/robots.txt" \
                    "https://iq.dailyenterkr.com/en/iq" \
-                   "https://iq.dailyenterkr.com/api/stats/public"; do
+                   "https://iq.dailyenterkr.com/api/stats/public" \
+                   "https://iq.dailyenterkr.com/api/ig/health"; do
             echo "===== $u ====="
             curl -sS --max-time 20 -o body.txt -D headers.txt -w "HTTP %{http_code}\n" "$u" || echo "(unreachable)"
             grep -iE "^(x-vercel-error|x-vercel-id|server|content-type):" headers.txt || true
