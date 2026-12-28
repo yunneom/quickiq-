@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { unstable_setRequestLocale } from 'next-intl/server';
 import { LocaleSwitcher } from '@/components/landing/locale-switcher';
 import { TEST_CATALOG } from '@/lib/tests/catalog';
+import { ARTICLES } from '@/lib/articles/articles';
 import { locales, type Locale } from '@/i18n';
 
 const HUB_COPY = {
@@ -223,6 +224,32 @@ export default function HubPage({
           </section>
         </div>
 
+        {/* Editorial reading — explanation articles next to the tests,
+            so the hub is content, not only a list of action cards. */}
+        <section className="mt-10">
+          <h2 className="text-base font-semibold text-gray-900">
+            {locale === 'en' ? 'Reading: understand your results' : '읽을거리 — 결과를 더 깊이 이해하기'}
+          </h2>
+          <div className="mt-3 space-y-2">
+            {ARTICLES.slice(0, 4).map((a) => (
+              <Link
+                key={a.slug}
+                href={`/${locale}/articles/${a.slug}`}
+                className="block rounded-2xl border border-gray-200 bg-white px-4 py-3 hover:border-gray-300"
+              >
+                <span className="block text-sm font-bold text-gray-900">{a[loc].title}</span>
+                <span className="mt-1 block text-xs leading-relaxed text-gray-500">{a[loc].description}</span>
+              </Link>
+            ))}
+          </div>
+          <Link
+            href={`/${locale}/articles`}
+            className="mt-3 inline-block text-sm font-medium text-brand-600 underline-offset-2 hover:underline"
+          >
+            {locale === 'en' ? 'All articles →' : '해설 글 전체 보기 →'}
+          </Link>
+        </section>
+
         <div className="mt-8">
           <p className="text-center text-[11px] leading-relaxed text-gray-500">
             {c.disclaimer}
@@ -230,6 +257,9 @@ export default function HubPage({
           <div className="mt-3 flex justify-center gap-4 text-xs text-gray-400">
             <Link href={`/${locale}/tests`} className="underline-offset-2 hover:underline">
               {locale === 'en' ? 'All tests' : '전체 테스트'}
+            </Link>
+            <Link href={`/${locale}/articles`} className="underline-offset-2 hover:underline">
+              {locale === 'en' ? 'Reading' : '읽을거리'}
             </Link>
             <Link href={`/${locale}/about`} className="underline-offset-2 hover:underline">
               {c.footerAbout}

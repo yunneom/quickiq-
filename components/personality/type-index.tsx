@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { getRegistryEntry } from '@/lib/personality/registry';
+import { RelatedArticles } from '@/components/articles/related-articles';
 
 /**
  * Every type page of one test, as links, for the test's landing page.
@@ -64,6 +65,7 @@ export function TypeIndex({ slug, locale }: { slug: string; locale: 'ko' | 'en' 
           </li>
         ))}
       </ul>
+      <RelatedArticles slug={slug} locale={locale} />
     </section>
   );
 }
