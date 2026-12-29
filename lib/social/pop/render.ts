@@ -1,5 +1,5 @@
 import { CAP_HEIGHT, GLYPHS } from './glyphs';
-import type { IconName, PopSpec } from './puzzles';
+import { POP_SOLVE_SECONDS, type IconName, type PopSpec } from './puzzles';
 
 /**
  * Pop reel frames as SVG strings: `popFrameSvg(spec, t)` is the whole
@@ -13,7 +13,14 @@ import type { IconName, PopSpec } from './puzzles';
  * The last frame cuts straight back to the first, so it loops.
  */
 
-export const POP = { width: 1080, height: 1920, solveSeconds: 9, revealSeconds: 3 } as const;
+// 6s: most people spot the tile in 2–5s, and a clock still running after
+// that is dead time — the moment they leave.
+export const POP = {
+  width: 1080,
+  height: 1920,
+  solveSeconds: POP_SOLVE_SECONDS,
+  revealSeconds: 2,
+} as const;
 export const POP_SECONDS = POP.solveSeconds + POP.revealSeconds;
 
 // Everything that matters stays inside the profile grid's 3:4 crop
@@ -186,7 +193,7 @@ export function popFrameSvg(spec: PopSpec, t: number): string {
   }
   const r = t - POP.solveSeconds;
   const scale = 0.7 + 0.3 * backOut(r * 3);
-  const pill = `<rect x="150" y="${TIMER_Y - 34}" width="780" height="118" rx="59" fill="#FFFFFF" stroke="#111111" stroke-width="7"/>${text('FREE IQ TEST: LINK IN BIO', 540, TIMER_Y + 25, 58, '#111111')}`;
+  const pill = `<rect x="150" y="${TIMER_Y - 34}" width="780" height="118" rx="59" fill="#FFFFFF" stroke="#111111" stroke-width="7"/>${text('@QUICKIQ: NEW PUZZLE DAILY', 540, TIMER_Y + 25, 56, '#111111')}`;
   return shell(spec, headline(['HOW FAST', 'WERE YOU?'], [ink, accent], scale) + grid(spec, t, r) + pill);
 }
 

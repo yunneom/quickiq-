@@ -4,7 +4,7 @@ import type { Question } from '@/lib/questions/types';
 import type { Scene } from './quiz-scene';
 import type { BgScene } from './reel-bg';
 import { EXTRA_SHAPE_POSTS, SHAPE_POSTS, type ShapePost } from './shape-quizzes';
-import { popAnswer, popPuzzle, type PopSpec } from './pop/puzzles';
+import { POP_SOLVE_SECONDS, popAnswer, popPuzzle, type PopSpec } from './pop/puzzles';
 import {
   SLOTS_PER_DAY,
   LEGACY_SLOTS_PER_DAY,
@@ -1996,7 +1996,7 @@ function popPlan(spec: PopSpec): IgPostPlan {
       footer: 'Free IQ test: link in bio',
     },
     caption: [
-      `${spec.title}: a 9-second visual puzzle 👀`,
+      `${spec.title}: a ${POP_SOLVE_SECONDS}-second visual puzzle 👀`,
       '',
       'How many seconds did it take you?',
       '',
@@ -2007,7 +2007,7 @@ function popPlan(spec: PopSpec): IgPostPlan {
     answer: popAnswer(spec),
     explain: spec.explain,
     hook: `${spec.title} 👀`,
-    prompt: 'You have 9 seconds.',
+    prompt: `You have ${POP_SOLVE_SECONDS} seconds.`,
     pop: spec,
   };
 }

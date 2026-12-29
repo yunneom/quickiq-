@@ -10,6 +10,9 @@
  * Pure and dependency-free: the edge card route imports the planner.
  */
 
+/** Seconds on the clock. Captions quote it, so it lives with the puzzle. */
+export const POP_SOLVE_SECONDS = 6;
+
 export type PopKind = 'icon' | 'number' | 'color' | 'letter';
 
 export type IconName =
@@ -152,7 +155,7 @@ export function popPuzzle(ordinal: number): PopSpec {
     const icon = ICONS[nth % ICONS.length];
     return {
       ...common,
-      headline: [`ONE ${icon.plural}`, 'IS DIFFERENT'],
+      headline: ['FIND THE', `ODD ${icon.plural}`],
       base: icon.name,
       odd: `${icon.name}:odd`,
       title: `Find the different ${icon.plural.toLowerCase()}`,
@@ -184,7 +187,7 @@ export function popPuzzle(ordinal: number): PopSpec {
   const [base, odd] = COLORS[nth % COLORS.length];
   return {
     ...common,
-    headline: ['ONE COLOR', 'IS DIFFERENT'],
+    headline: ['FIND THE', 'ODD COLOR'],
     base,
     odd,
     // A coloured background shifts how the tiles read — keep it neutral.
