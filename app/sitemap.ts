@@ -3,6 +3,7 @@ import { locales } from '@/i18n';
 import { PERSONALITY_REGISTRY } from '@/lib/personality/registry';
 import { TEST_CATALOG } from '@/lib/tests/catalog';
 import { ARTICLES } from '@/lib/articles/articles';
+import { BOARD_GAMES } from '@/lib/boards';
 import { getSiteUrl } from '@/lib/site-url';
 
 /**
@@ -14,7 +15,7 @@ import { getSiteUrl } from '@/lib/site-url';
  * a date, set by hand, bumped only when the pages' content or linking
  * actually changes (e.g. the type-index grid added to every landing).
  */
-const LASTMOD = new Date('2026-12-28T00:00:00Z');
+const LASTMOD = new Date('2026-12-29T00:00:00Z');
 
 /**
  * Sitemap with hreflang alternates so Google serves the right locale.
@@ -43,6 +44,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     ...TEST_CATALOG.map((t) => ({ path: `/${t.slug}`, priority: 0.9 })),
     // '/test' and the per-test runners are noindex — advertising them
     // here would contradict their own robots directive.
+    { path: '/puzzles', priority: 0.85 },
+    ...BOARD_GAMES.map((g) => ({ path: `/puzzles/${g}`, priority: 0.8 })),
     { path: '/articles', priority: 0.85 },
     ...ARTICLES.map((a) => ({ path: `/articles/${a.slug}`, priority: 0.8 })),
     { path: '/contact', priority: 0.5 },

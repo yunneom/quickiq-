@@ -1,5 +1,13 @@
 import { CAP_HEIGHT, GLYPHS } from './glyphs';
-import { POP_SOLVE_SECONDS, type IconName, type PopSpec } from './puzzles';
+import { boardSvg } from '@/lib/boards/svg';
+import {
+  POP_SOLVE_SECONDS,
+  solveSeconds,
+  type BoardSpec,
+  type IconName,
+  type PopSpec,
+  type SearchSpec,
+} from './puzzles';
 
 /**
  * Pop reel frames as SVG strings: `popFrameSvg(spec, t)` is the whole
@@ -22,6 +30,8 @@ export const POP = {
   revealSeconds: 2,
 } as const;
 export const POP_SECONDS = POP.solveSeconds + POP.revealSeconds;
+/** Whole length of one reel. */
+export const popSeconds = (spec: PopSpec): number => solveSeconds(spec) + POP.revealSeconds;
 
 // Everything that matters stays inside the profile grid's 3:4 crop
 // (y 240–1680) and above Instagram's caption area.
@@ -95,7 +105,7 @@ function icon(name: IconName, odd: boolean): string {
 }
 
 /** One tile's artwork centred on 0,0 for a cell of the given size. */
-function tile(spec: PopSpec, odd: boolean, cw: number, ch: number): string {
+function tile(spec: SearchSpec, odd: boolean, cw: number, ch: number): string {
   const value = odd ? spec.odd : spec.base;
   const s = Math.min(cw, ch);
   if (spec.kind === 'icon') {
@@ -120,7 +130,18 @@ const backOut = (x: number) => {
   return 1 + 2.7 * p * p * p + 1.7 * p * p;
 };
 
+/** The board, whole and still: a position has to be read, not chased. */
+function board(spec: BoardSpec, revealed: number): string {
+  const side = 780;
+  const k = side / (spec.board.size * 100);
+  const x = CARD.x + (CARD.w - side) / 2;
+  const y = CARD.y + (CARD.h - side) / 2;
+  const art = boardSvg(spec.board, revealed > 0 ? clamp(revealed * 3, 0.01, 1) : 0, text);
+  return `<g transform="translate(${x} ${y}) scale(${k.toFixed(4)})">${art}</g>`;
+}
+
 function grid(spec: PopSpec, t: number, revealed: number): string {
+  if (spec.kind === 'board') return board(spec, revealed);
   const pad = 22;
   const cw = (CARD.w - pad * 2) / spec.cols;
   const ch = (CARD.h - pad * 2) / spec.rows;
@@ -161,7 +182,8 @@ function headline(lines: readonly [string, string], inks: [string, string], scal
 }
 
 function countdown(spec: PopSpec, t: number): string {
-  const left = POP.solveSeconds - t;
+  const total = solveSeconds(spec);
+  const left = total - t;
   const n = Math.max(1, Math.ceil(left));
   const urgent = n <= 3;
   const since = 1 - (left - Math.floor(left === Math.ceil(left) ? left - 1 : left));
@@ -171,7 +193,7 @@ function countdown(spec: PopSpec, t: number): string {
   const x = 250;
   const color = urgent ? '#E3001B' : '#111111';
   return `<rect x="${x}" y="${TIMER_Y}" width="${w}" height="56" rx="28" fill="rgba(0,0,0,0.22)"/>
-    <rect x="${x}" y="${TIMER_Y}" width="${Math.max(56, (w * left) / POP.solveSeconds).toFixed(1)}" height="56" rx="28" fill="${urgent ? '#E3001B' : '#FFFFFF'}" stroke="#111111" stroke-width="5"/>
+    <rect x="${x}" y="${TIMER_Y}" width="${Math.max(56, (w * left) / total).toFixed(1)}" height="56" rx="28" fill="${urgent ? '#E3001B' : '#FFFFFF'}" stroke="#111111" stroke-width="5"/>
     <g transform="translate(${160 + shake} ${TIMER_Y + 28}) scale(${pop.toFixed(3)})"><circle r="70" fill="#FFFFFF" stroke="${color}" stroke-width="9"/>${text(String(n), 0, 0, 96, color)}</g>`;
 }
 
@@ -186,15 +208,16 @@ ${body}</svg>`;
 /** The full frame at second `t` of the reel. */
 export function popFrameSvg(spec: PopSpec, t: number): string {
   const { ink, accent } = spec.palette;
-  if (t < POP.solveSeconds) {
+  const solve = solveSeconds(spec);
+  if (t < solve) {
     // The headline lands with a bump, then breathes slightly.
     const scale = 1 + 0.08 * Math.max(0, 1 - t * 3) + 0.012 * Math.sin(t * 4);
     return shell(spec, headline(spec.headline, [ink, accent], scale) + grid(spec, t, 0) + countdown(spec, t));
   }
-  const r = t - POP.solveSeconds;
+  const r = t - solve;
   const scale = 0.7 + 0.3 * backOut(r * 3);
   const pill = `<rect x="150" y="${TIMER_Y - 34}" width="780" height="118" rx="59" fill="#FFFFFF" stroke="#111111" stroke-width="7"/>${text('@QUICKIQ: NEW PUZZLE DAILY', 540, TIMER_Y + 25, 56, '#111111')}`;
-  return shell(spec, headline(['HOW FAST', 'WERE YOU?'], [ink, accent], scale) + grid(spec, t, r) + pill);
+  return shell(spec, headline(spec.kind === 'board' ? ['DID YOU', 'SEE IT?'] : ['HOW FAST', 'WERE YOU?'], [ink, accent], scale) + grid(spec, t, r) + pill);
 }
 
 /**

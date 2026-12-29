@@ -1,4 +1,4 @@
-import { POP, POP_SECONDS } from './render';
+import { POP } from './render';
 
 /**
  * The reel's own soundtrack, synthesised: a tick per second that rises
@@ -8,9 +8,9 @@ import { POP, POP_SECONDS } from './render';
  *
  * Returns a mono 16-bit WAV.
  */
-export function popSoundWav(): Buffer {
+export function popSoundWav(solve: number = POP.solveSeconds): Buffer {
   const rate = 44_100;
-  const total = Math.round(rate * POP_SECONDS);
+  const total = Math.round(rate * (solve + POP.revealSeconds));
   const mix = new Float32Array(total);
 
   const note = (at: number, freq: number, length: number, gain: number, decay: number) => {
@@ -28,13 +28,13 @@ export function popSoundWav(): Buffer {
   };
 
   // A soft pulse underneath keeps the gaps between ticks from being silent.
-  for (let b = 0; b < POP.solveSeconds * 2; b++) note(b / 2, 82, 0.3, 0.22, 14);
-  for (let s = 0; s < POP.solveSeconds; s++) {
-    const last = s >= POP.solveSeconds - 3;
-    note(s, last ? 1180 + (s - POP.solveSeconds + 3) * 160 : 880, 0.12, last ? 0.42 : 0.3, 38);
+  for (let b = 0; b < solve * 2; b++) note(b / 2, 82, 0.3, 0.22, 14);
+  for (let s = 0; s < solve; s++) {
+    const last = s >= solve - 3;
+    note(s, last ? 1180 + (s - solve + 3) * 160 : 880, 0.12, last ? 0.42 : 0.3, 38);
   }
-  note(POP.solveSeconds, 784, 1.2, 0.36, 3.6);
-  note(POP.solveSeconds + 0.13, 1175, 1.6, 0.4, 2.8);
+  note(solve, 784, 1.2, 0.36, 3.6);
+  note(solve + 0.13, 1175, 1.6, 0.4, 2.8);
 
   const wav = Buffer.alloc(44 + total * 2);
   wav.write('RIFF', 0);

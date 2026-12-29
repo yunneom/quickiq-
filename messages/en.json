@@ -269,5 +269,88 @@
     "skipToContent": "Skip to content",
     "notFoundTitle": "Page not found",
     "notFoundBody": "The page may have moved or no longer exists."
+  },
+  "puzzles": {
+    "metaTitle": "5 free brain puzzles: sudoku, chess, gomoku, othello, go | QuickIQ",
+    "title": "Brain puzzles\nin one move",
+    "sub": "Sudoku, chess, gomoku, othello and go. No sign-up, and the puzzles never run out.",
+    "back": "← All tests",
+    "allPuzzles": "← All puzzles",
+    "hubLink": "5 brain puzzles",
+    "hubLinkSub": "Sudoku · chess · gomoku · othello · go, play now",
+    "rulesTitle": "Rules",
+    "aboutTitle": "About these puzzles",
+    "about": "Every puzzle is generated, then checked against the rules of the game so that only one answer is right. They are for fun and do not measure IQ.",
+    "loading": "Setting up your puzzle",
+    "wrong": "Not that one. Look again.",
+    "solved": "Correct!",
+    "shown": "The answer is {move}.",
+    "showAnswer": "Show answer",
+    "next": "Next puzzle",
+    "solvedCount": "{n} solved",
+    "cell": "Square {cell}",
+    "pickTarget": "Now tap the square to move to.",
+    "ctaTitle": "Curious about your estimated IQ?",
+    "ctaBody": "30 questions, about 7 minutes. The summary is free. (Estimated score)",
+    "cta": "Take the IQ test",
+    "sizeLabel": "Size",
+    "erase": "Erase",
+    "hint": "Hint",
+    "blank": "blank",
+    "conflict": "Some numbers clash.",
+    "sudokuSolved": "You finished it!",
+    "piece": {
+      "w": "white",
+      "b": "black",
+      "K": "king",
+      "Q": "queen",
+      "R": "rook",
+      "B": "bishop",
+      "N": "knight",
+      "P": "pawn",
+      "stone": "stone"
+    },
+    "games": {
+      "sudoku": {
+        "name": "Sudoku",
+        "tagline": "Start at 6×6, move up to 9×9",
+        "goal": "Fill in every blank.",
+        "rule1": "Every row holds each number once.",
+        "rule2": "Every column holds each number once.",
+        "rule3": "Every box with a thick border holds each number once."
+      },
+      "chess": {
+        "name": "Chess",
+        "tagline": "Checkmate in one move",
+        "goal": "White to play. Checkmate in one move.",
+        "rule1": "Tap the white piece to move, then tap where it goes.",
+        "rule2": "Checkmate means the king is attacked and has no way out.",
+        "rule3": "Exactly one move works."
+      },
+      "omok": {
+        "name": "Gomoku",
+        "tagline": "Complete five in a row",
+        "goal": "Black to play. Make five in a row in one move.",
+        "rule1": "Rows, columns and diagonals all count.",
+        "rule2": "Tap the crossing where the stone goes.",
+        "rule3": "Exactly one point makes five."
+      },
+      "othello": {
+        "name": "Othello",
+        "tagline": "Flip the most discs",
+        "goal": "Black to play. Flip as many white discs as you can.",
+        "rule1": "White discs caught between your new disc and another black disc flip.",
+        "rule2": "All eight directions count at once.",
+        "rule3": "Exactly one move flips the most."
+      },
+      "go": {
+        "name": "Go",
+        "tagline": "Capture in one move",
+        "goal": "Black to play. Capture white stones in one move.",
+        "rule1": "Empty crossings next to a stone are its liberties.",
+        "rule2": "Fill the last liberty and the stones come off.",
+        "rule3": "Exactly one point captures."
+      }
+    }
   }
 }

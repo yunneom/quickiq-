@@ -39,8 +39,8 @@ const REACTION_COMMENTS = [
 /** Pop reels show the answer themselves, so one useful line is enough. */
 const POP_COMMENTS = [
   'Too easy? The full 30-question test gets harder. Free, link in bio',
-  'What should we hide tomorrow? 👀',
-  'Under 3 seconds counts as a win in our book ⏱️',
+  'Which kind of puzzle should we do next? 👀',
+  'Seeing it before the clock runs out counts as a win in our book ⏱️',
 ];
 
 /**

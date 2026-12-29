@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { unstable_setRequestLocale } from 'next-intl/server';
+import { getTranslations, unstable_setRequestLocale } from 'next-intl/server';
 import { LocaleSwitcher } from '@/components/landing/locale-switcher';
 import { TEST_CATALOG } from '@/lib/tests/catalog';
 import { ARTICLES } from '@/lib/articles/articles';
@@ -119,7 +119,7 @@ export async function generateMetadata({
  * tests already live at their own slug. Card order is curated by market
  * fit: famous tests first (MBTI, Teto/Egen, Attachment), then niche.
  */
-export default function HubPage({
+export default async function HubPage({
   params: { locale },
 }: {
   params: { locale: string };
@@ -129,6 +129,7 @@ export default function HubPage({
   const loc = (locale === 'en' ? 'en' : 'ko') as 'ko' | 'en';
   const c = HUB_COPY[loc];
   const guide = GUIDE_COPY[loc];
+  const tp = await getTranslations({ locale, namespace: 'puzzles' });
 
   return (
     <>
@@ -189,6 +190,21 @@ export default function HubPage({
           ))}
         </ul>
 
+
+        <Link
+          href={`/${locale}/puzzles`}
+          className="mt-3 flex items-center gap-3 rounded-2xl border border-gray-200 bg-white p-4 transition hover:border-gray-300 hover:shadow-md"
+          data-testid="hub-card-puzzles"
+        >
+          <span className="grid h-12 w-12 flex-shrink-0 place-items-center rounded-xl bg-amber-50 text-2xl">
+            ♟️
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-base font-bold text-gray-900">{tp('hubLink')}</span>
+            <span className="mt-1 block text-xs leading-relaxed text-gray-600">{tp('hubLinkSub')}</span>
+          </span>
+          <span aria-hidden className="text-lg text-gray-300">→</span>
+        </Link>
 
         {/* Editorial guide below the test list. The hub was previously
             only a list of cards, which read as a thin content page;
