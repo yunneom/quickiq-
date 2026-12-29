@@ -50,7 +50,9 @@ export function threadsPostText(
   // The encore is a still: no clock is running on it.
   const prompt =
     plan.pop && variant === 'encore'
-      ? 'One tile is not like the others.'
+      ? plan.pop.kind === 'board'
+        ? 'There is exactly one right answer.'
+        : 'One tile is not like the others.'
       : (plan.prompt ?? plan.card.prompt).trim();
   // The daily post promises what the cron delivers: tomorrow's run
   // reveals the answer under the Instagram post. An encore re-runs an old
@@ -58,7 +60,9 @@ export function threadsPostText(
   const ask = plan.pop
     ? variant === 'daily'
       ? 'How many seconds did it take you?'
-      : 'Which row and column?'
+      : plan.pop.kind === 'board'
+        ? 'What is your answer?'
+        : 'Which row and column?'
     : variant === 'daily'
       ? 'Reply with your letter before you peek 👇'
       : 'Reply with your letter 👇 No googling.';

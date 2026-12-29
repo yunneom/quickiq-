@@ -3,8 +3,9 @@ import { extraEnQuestions } from '@/lib/questions/extra-en';
 import type { Question } from '@/lib/questions/types';
 import type { Scene } from './quiz-scene';
 import type { BgScene } from './reel-bg';
+import type { BoardGame } from '@/lib/boards';
 import { EXTRA_SHAPE_POSTS, SHAPE_POSTS, type ShapePost } from './shape-quizzes';
-import { POP_SOLVE_SECONDS, popAnswer, popPuzzle, type PopSpec } from './pop/puzzles';
+import { boardPop, popAnswer, popPuzzle, solveSeconds, type PopSpec } from './pop/puzzles';
 import {
   SLOTS_PER_DAY,
   LEGACY_SLOTS_PER_DAY,
@@ -1781,6 +1782,12 @@ const QUESTION_ORDINAL_BASE = legacyQuestionOrdinalAt(ONE_A_DAY_EPOCH);
  */
 export function planForSlot(dayIndex: number, slot = 0): IgPostPlan | null {
   if (dayIndex < ONE_A_DAY_EPOCH) return legacyPlanForSlot(dayIndex, slot);
+  if (dayIndex >= BOARD_EPOCH) {
+    // Boards and search puzzles take turns; each keeps its own count.
+    const n = dayIndex - BOARD_EPOCH;
+    const nth = Math.floor(n / 2);
+    return popPlan(n % 2 === 0 ? boardPop(nth) : popPuzzle(BOARD_EPOCH - POP_EPOCH + nth));
+  }
   if (dayIndex >= POP_EPOCH) return popPlan(popPuzzle(dayIndex - POP_EPOCH));
   if (dayIndex >= EASY_EPOCH) return easyPlanForDay(dayIndex);
   if (dayIndex >= VARIETY_EPOCH) return varietyPlanForDay(dayIndex);
@@ -1975,7 +1982,18 @@ function easyPlanForDay(dayIndex: number): IgPostPlan | null {
  */
 export const POP_EPOCH = 20811;
 
-const POP_TAG: Record<PopSpec['kind'], string> = {
+/** From 2026-12-30 every other day is a board: sudoku, chess, omok, othello, go. */
+export const BOARD_EPOCH = 20817;
+
+const BOARD_TAG: Record<BoardGame, string> = {
+  sudoku: '#sudoku',
+  chess: '#chesspuzzle',
+  omok: '#gomoku',
+  othello: '#othello',
+  go: '#gogame',
+};
+
+const POP_TAG: Record<Exclude<PopSpec['kind'], 'board'>, string> = {
   icon: '#oddoneout',
   number: '#findthenumber',
   color: '#colortest',
@@ -1983,11 +2001,13 @@ const POP_TAG: Record<PopSpec['kind'], string> = {
 };
 
 function popPlan(spec: PopSpec): IgPostPlan {
+  const seconds = solveSeconds(spec);
+  const isBoard = spec.kind === 'board';
   return {
     key: `bait-${spec.id}`,
     // The card is only a text description here — `pop` carries the picture.
     card: {
-      label: 'VISUAL PUZZLE',
+      label: isBoard ? 'BOARD PUZZLE' : 'VISUAL PUZZLE',
       badge: null,
       prompt: spec.title,
       options: [],
@@ -1996,18 +2016,18 @@ function popPlan(spec: PopSpec): IgPostPlan {
       footer: 'Free IQ test: link in bio',
     },
     caption: [
-      `${spec.title}: a ${POP_SOLVE_SECONDS}-second visual puzzle 👀`,
+      isBoard ? `${spec.title} 👀` : `${spec.title}: a ${seconds}-second visual puzzle 👀`,
       '',
-      'How many seconds did it take you?',
+      isBoard ? 'Did you see it in time?' : 'How many seconds did it take you?',
       '',
       'Want a harder one? The full 30-question IQ test (estimated score) is free. Link in bio.',
       '',
-      `#visualpuzzle #brainteaser #iqtest ${POP_TAG[spec.kind]}`,
+      `#visualpuzzle #brainteaser #iqtest ${isBoard ? BOARD_TAG[spec.board.game] : POP_TAG[spec.kind]}`,
     ].join('\n'),
     answer: popAnswer(spec),
     explain: spec.explain,
     hook: `${spec.title} 👀`,
-    prompt: `You have ${POP_SOLVE_SECONDS} seconds.`,
+    prompt: `You have ${seconds} seconds.`,
     pop: spec,
   };
 }

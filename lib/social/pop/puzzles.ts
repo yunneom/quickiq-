@@ -7,11 +7,19 @@
  * and never repeats, and the answer is known by construction: the odd
  * cell is the only one drawn with the odd variant.
  *
- * Pure and dependency-free: the edge card route imports the planner.
+ * Board puzzles (sudoku, chess, omok, othello, go) alternate with them:
+ * one move to find, checked by the game's own rules in lib/boards.
+ *
+ * Pure: the edge card route imports the planner.
  */
+
+import { BOARD_GAMES, boardPuzzle, moveName, type BoardGame, type BoardPuzzle } from '@/lib/boards';
+import { rng } from '@/lib/boards/rng';
 
 /** Seconds on the clock. Captions quote it, so it lives with the puzzle. */
 export const POP_SOLVE_SECONDS = 6;
+/** A move takes longer to see than an odd tile. */
+export const BOARD_SOLVE_SECONDS = 10;
 
 export type PopKind = 'icon' | 'number' | 'color' | 'letter';
 
@@ -32,7 +40,19 @@ export interface PopPalette {
   accent: string;
 }
 
-export interface PopSpec {
+export interface BoardSpec {
+  id: string;
+  kind: 'board';
+  board: BoardPuzzle;
+  headline: readonly [string, string];
+  palette: PopPalette;
+  title: string;
+  explain: string;
+}
+
+export type PopSpec = SearchSpec | BoardSpec;
+
+export interface SearchSpec {
   id: string;
   kind: PopKind;
   rows: number;
@@ -113,18 +133,6 @@ export const POP_CYCLE: readonly PopKind[] = [
   'letter',
 ];
 
-/** Small deterministic PRNG (mulberry32). */
-function rng(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 /** How many puzzles of `kind` came before position `ordinal`. */
 function indexWithinKind(ordinal: number, kind: PopKind): number {
   const perCycle = POP_CYCLE.filter((k) => k === kind).length;
@@ -136,7 +144,7 @@ function indexWithinKind(ordinal: number, kind: PopKind): number {
 }
 
 /** The n-th pop puzzle (n ≥ 0). Same n → same puzzle, always. */
-export function popPuzzle(ordinal: number): PopSpec {
+export function popPuzzle(ordinal: number): SearchSpec {
   const kind = POP_CYCLE[ordinal % POP_CYCLE.length];
   const nth = indexWithinKind(ordinal, kind);
   const rand = rng(ordinal * 7919 + 17);
@@ -197,7 +205,63 @@ export function popPuzzle(ordinal: number): PopSpec {
   };
 }
 
+const BOARD_COPY: Record<
+  BoardGame,
+  { headline: readonly [string, string]; title: string; explain: (p: BoardPuzzle) => string; bg: number }
+> = {
+  sudoku: {
+    headline: ['WHAT NUMBER', 'GOES HERE?'],
+    title: 'Find the missing sudoku number',
+    explain: () => 'Its row, column and box already use the other three numbers.',
+    bg: 4,
+  },
+  chess: {
+    headline: ['WHITE: MATE', 'IN ONE MOVE'],
+    title: 'White to play: checkmate in one move',
+    explain: () => 'The king is in check with no legal reply.',
+    bg: 1,
+  },
+  omok: {
+    headline: ['BLACK: MAKE', 'FIVE IN A ROW'],
+    title: 'Black to play: five in a row in one move',
+    explain: () => 'It is the only point that completes five.',
+    bg: 2,
+  },
+  othello: {
+    headline: ['BLACK: FLIP', 'THE MOST'],
+    title: 'Black to play: flip the most discs',
+    explain: (p) => `It flips ${p.marks.length} discs, more than any other move.`,
+    bg: 0,
+  },
+  go: {
+    headline: ['BLACK: TAKE', 'THE STONES'],
+    title: 'Black to play: capture the white stones',
+    explain: (p) => `It fills the last liberty and captures ${p.marks.length} stones.`,
+    bg: 3,
+  },
+};
+
+/** The n-th board puzzle (n ≥ 0): the five games in turn. */
+export function boardPop(ordinal: number): BoardSpec {
+  const game = BOARD_GAMES[ordinal % BOARD_GAMES.length];
+  const board = boardPuzzle(game, Math.floor(ordinal / BOARD_GAMES.length));
+  const copy = BOARD_COPY[game];
+  return {
+    id: `board-${board.id}`,
+    kind: 'board',
+    board,
+    headline: copy.headline,
+    palette: PALETTES[copy.bg],
+    title: copy.title,
+    explain: copy.explain(board),
+  };
+}
+
+export const solveSeconds = (spec: PopSpec): number =>
+  spec.kind === 'board' ? BOARD_SOLVE_SECONDS : POP_SOLVE_SECONDS;
+
 /** Human-readable answer, used by the next-day comment. */
 export function popAnswer(spec: PopSpec): string {
+  if (spec.kind === 'board') return moveName(spec.board);
   return `row ${spec.oddRow + 1}, column ${spec.oddCol + 1}`;
 }

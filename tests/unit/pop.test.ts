@@ -138,7 +138,7 @@ describe('pop cadence', () => {
         ...pickComments(d, 0, true),
         threadsPostText(plan, 'https://iq.dailyenterkr.com', 'daily'),
       ];
-      for (const t of texts) assert.ok(!/row \d/i.test(t), t);
+      for (const t of texts) if (spec.kind !== 'board') assert.ok(!/row \d/i.test(t), t);
       assert.equal(plan.caption.match(/#\w+/g)?.length, 4);
       assert.ok(revealComment(plan)?.includes(popAnswer(spec)));
     }

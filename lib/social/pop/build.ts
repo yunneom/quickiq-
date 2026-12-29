@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import ffmpegPath from 'ffmpeg-static';
 import sharp from 'sharp';
-import type { PopSpec } from './puzzles';
-import { POP, POP_SECONDS, popCoverSvg, popFrameSvg } from './render';
+import { solveSeconds, type PopSpec } from './puzzles';
+import { POP, popSeconds, popCoverSvg, popFrameSvg } from './render';
 import { popSoundWav } from './sound';
 
 /**
@@ -34,7 +34,7 @@ export async function buildPopReel(args: {
     const wav = join(dir, 'fx.wav');
     const mp3 = join(dir, 'bed.mp3');
     const out = join(dir, 'out.mp4');
-    await writeFile(wav, popSoundWav());
+    await writeFile(wav, popSoundWav(solveSeconds(args.spec)));
     if (args.music) await writeFile(mp3, args.music);
 
     const first = await encode(args.spec, { wav, mp3: args.music ? mp3 : null, out }, args.deadlineAt);
@@ -55,12 +55,13 @@ async function encode(
   io: { wav: string; mp3: string | null; out: string },
   deadlineAt?: number,
 ): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const seconds = popSeconds(spec);
   const audio = io.mp3
     ? [
         '-stream_loop', '-1', '-i', io.mp3,
         '-filter_complex',
         // amix takes its layout from the first input — the ticks are mono.
-        `[1:a]aformat=channel_layouts=stereo[fx];[2:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.35,afade=t=out:st=${POP_SECONDS - 0.6}:d=0.6[bed];[fx][bed]amix=inputs=2:duration=first:normalize=0[a]`,
+        `[1:a]aformat=channel_layouts=stereo[fx];[2:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=0.35,afade=t=out:st=${seconds - 0.6}:d=0.6[bed];[fx][bed]amix=inputs=2:duration=first:normalize=0[a]`,
         '-map', '0:v:0', '-map', '[a]',
       ]
     : ['-map', '0:v:0', '-map', '1:a:0'];
@@ -79,7 +80,7 @@ async function encode(
       // Constant quality: flat artwork needs a fraction of a fixed bitrate.
       '-crf', '20', '-maxrate', '6000k', '-bufsize', '8000k', '-g', String(FPS),
       '-c:a', 'aac', '-b:a', '128k', '-ar', '44100', '-ac', '2',
-      '-t', String(POP_SECONDS), '-movflags', '+faststart',
+      '-t', String(seconds), '-movflags', '+faststart',
       io.out,
     ],
     { stdio: ['pipe', 'ignore', 'pipe'] },
@@ -105,7 +106,7 @@ async function encode(
   ff.stdin.on('error', () => {});
 
   try {
-    const frames = POP_SECONDS * FPS;
+    const frames = seconds * FPS;
     let pending = rasterise(popFrameSvg(spec, 0));
     for (let i = 0; i < frames && !closed; i++) {
       if (deadlineAt && Date.now() > deadlineAt) {
